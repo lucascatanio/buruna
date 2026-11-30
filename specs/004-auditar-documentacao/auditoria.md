@@ -12,7 +12,7 @@
 | `docs/TESTING.md` | auditado | D-30, D-31, D-32, D-33 |
 | `docs/DEPLOYMENT.md` | pendente | D-01 |
 | `SECURITY.md` | pendente | |
-| `docs/glossario-dominio.md` | pendente | |
+| `docs/glossario-dominio.md` | auditado | D-44 a D-55 |
 | `README.md` | pendente | |
 | `CONTRIBUTING.md` | pendente | |
 | `CLAUDE.md` | pendente | |
@@ -67,18 +67,18 @@
 | D-41 | `SECURITY.md` 2FA (desenho) | login bloqueia PENDING, INACTIVE e DELETED | `AuthenticationService.authenticate2FA` (l.82-94) não reconfere o status depois do `tempToken` (janela de 5 min) | código suspeito | decisão (b): doc fica; issue |
 | D-42 | `SECURITY.md` Arquivos enviados; constituição IV | arquivo enviado é hostil: tipo pelos magic bytes | `FinalizePublicVolumeUseCase.java` e `FinalizeVolumeUseCase.java` só leem MD5 e tamanho do GCS; validação de PDF só no capítulo (`ProcessChapterSourceUseCase.java:153-155`) | código suspeito | decisão (c): doc segue o código (exceção do volume legado) |
 | D-43 | `SECURITY.md` (ausente) | não descreve as defesas da borda | `ProxySecretFilter`, `X-Job-Secret` com `MessageDigest.isEqual` (`JobController`), OIDC do Pub/Sub (`PubSubPushAuthenticator`) | doc desatualizado | a corrigir |
-| D-44 | `docs/glossario-dominio.md` §2 InactivityPolicy | "exatamente 75/90 dias → decisão anterior, sem ação" | `InactivityPolicy.java:33-46`: exatamente 90 dias → `WARN` | doc desatualizado | a corrigir |
-| D-45 | `docs/glossario-dominio.md` §2 Role | "`COLLABORATOR` (pode ter coleção privada…)" | `PrivateWorkController.java:93`: `POST /my/works` sem `@PreAuthorize`; `SecurityConfig.java:69` só exige autenticado → `READER` cria coleção privada | código suspeito | decisão (c): doc segue o código |
-| D-46 | `docs/glossario-dominio.md` §2 Role | "`ADMIN` (… gerencia catálogo)" | `WorkController.java:87-109`, `VolumeController`, `ChapterController`: `COLLABORATOR` e `ADMIN`; só tags são de `ADMIN` | doc desatualizado | a corrigir |
-| D-47 | `docs/glossario-dominio.md` §2 Captcha | "hCaptcha na borda de registro/login" | só no registro (`AccountService.java:83`); `LoginRequest` sem captcha | doc desatualizado | a corrigir |
-| D-48 | `docs/glossario-dominio.md` §2 e §4 | "(R5)", "(R2)" | nenhuma regra R2/R5 existe em `docs/` nem na constituição | link quebrado | a corrigir |
-| D-49 | `docs/glossario-dominio.md` §3 Signed URL | "upload/leitura … expira em 30 min" | upload 15 min (`GenerateVolumeUploadUrlUseCase.java:20`); páginas por janela (`WindowedSignedUrls`) | doc desatualizado | a corrigir |
-| D-50 | `docs/glossario-dominio.md` §3 ChapterObjectName e Ingest | `{cbz\|cbr\|pdf}`; "capítulo enviado (CBZ)" | `ChapterObjectName.java:17-18` aceita `epub`; `ChapterSourceFormat`: CBZ, CBR, PDF, EPUB | doc desatualizado | a corrigir |
-| D-51 | `docs/glossario-dominio.md` §3 ChapterStatus | "`UNPUBLISHED`: tirado do ar sem apagar" | nenhum método do `Chapter` nem use case leva a `UNPUBLISHED` (só enum, `V28`, `RegisterChapterUseCase.java:31`) | código suspeito | decisão (c): doc diz "reservado" |
-| D-52 | `docs/glossario-dominio.md` §1 | sourcing: "Import e sync do MangaDex"; contextos sem `feedback` | `SourceName`: `MANGADEX`, `MANGA_DOWNLOADER` (ADR-54); pacote `feedback/` | doc desatualizado | a corrigir |
-| D-53 | `docs/glossario-dominio.md` §7 Conflito de publicação | "Promoção/aprovação falha se já existe título público igual … ou hash" | só `PromoteWorkUseCase.java:45,52` checa; `ReviewSubmissionUseCase.approve` (l.34-39) e `Work.approve()` não | código suspeito | decisão: doc segue o código; o fluxo de submissão vai sair (sem issue) |
+| D-44 | `docs/glossario-dominio.md` §2 InactivityPolicy | "exatamente 75/90 dias → decisão anterior, sem ação" | `InactivityPolicy.java:33-46`: exatamente 90 dias → `WARN` | doc desatualizado | doc corrigido |
+| D-45 | `docs/glossario-dominio.md` §2 Role | "`COLLABORATOR` (pode ter coleção privada…)" | `PrivateWorkController.java:93`: `POST /my/works` sem `@PreAuthorize`; `SecurityConfig.java:69` só exige autenticado → `READER` cria coleção privada | código suspeito | decisão (c): doc segue o código; doc corrigido |
+| D-46 | `docs/glossario-dominio.md` §2 Role | "`ADMIN` (… gerencia catálogo)" | `WorkController.java:87-109`, `VolumeController`, `ChapterController`: `COLLABORATOR` e `ADMIN`; só tags são de `ADMIN` | doc desatualizado | doc corrigido |
+| D-47 | `docs/glossario-dominio.md` §2 Captcha | "hCaptcha na borda de registro/login" | só no registro (`AccountService.java:83`); `LoginRequest` sem captcha | doc desatualizado | doc corrigido |
+| D-48 | `docs/glossario-dominio.md` §2 e §4 | "(R5)", "(R2)" | nenhuma regra R2/R5 existe em `docs/` nem na constituição | link quebrado | doc corrigido |
+| D-49 | `docs/glossario-dominio.md` §3 Signed URL | "upload/leitura … expira em 30 min" | upload 15 min (`GenerateVolumeUploadUrlUseCase.java:20`); páginas por janela (`WindowedSignedUrls`) | doc desatualizado | doc corrigido |
+| D-50 | `docs/glossario-dominio.md` §3 ChapterObjectName e Ingest | `{cbz\|cbr\|pdf}`; "capítulo enviado (CBZ)" | `ChapterObjectName.java:17-18` aceita `epub`; `ChapterSourceFormat`: CBZ, CBR, PDF, EPUB | doc desatualizado | doc corrigido |
+| D-51 | `docs/glossario-dominio.md` §3 ChapterStatus | "`UNPUBLISHED`: tirado do ar sem apagar" | nenhum método do `Chapter` nem use case leva a `UNPUBLISHED` (só enum, `V28`, `RegisterChapterUseCase.java:31`) | código suspeito | decisão (c): doc diz "reservado"; doc corrigido |
+| D-52 | `docs/glossario-dominio.md` §1 | sourcing: "Import e sync do MangaDex"; contextos sem `feedback` | `SourceName`: `MANGADEX`, `MANGA_DOWNLOADER` (ADR-54); pacote `feedback/` | doc desatualizado | doc corrigido |
+| D-53 | `docs/glossario-dominio.md` §7 Conflito de publicação | "Promoção/aprovação falha se já existe título público igual … ou hash" | só `PromoteWorkUseCase.java:45,52` checa; `ReviewSubmissionUseCase.approve` (l.34-39) e `Work.approve()` não | código suspeito | decisão: doc segue o código; o fluxo de submissão vai sair (sem issue); doc corrigido |
 | D-54 | constituição III (glossário cita os métodos) | tempo vem de `Clock` injetado, nunca de `now()` solto | `Work.java:261,272,282` (submissão, aprovação, rejeição) e `Tag.softDelete` (`Tag.java:53`) usam `OffsetDateTime.now()` em método de negócio | código suspeito | decisão (b): issue |
-| D-55 | `docs/glossario-dominio.md` §5.1 | `TrackedWork` "`ACTIVE` ou `PAUSED`", sem dizer o que pausa | `TrackedWork.java:48`: `FAILURES_BEFORE_PAUSE = 8`; `SourceChapter.MAX_ATTEMPTS = 3` | doc desatualizado | a corrigir |
+| D-55 | `docs/glossario-dominio.md` §5.1 | `TrackedWork` "`ACTIVE` ou `PAUSED`", sem dizer o que pausa | `TrackedWork.java:48`: `FAILURES_BEFORE_PAUSE = 8`; `SourceChapter.MAX_ATTEMPTS = 3` | doc desatualizado | doc corrigido |
 | D-56 | `docs/ARCHITECTURE.md` §6.4.2 (desenho) | "GET /works/{id}/groups → grupos do idioma" | `sourcing/web/AdminSourcingController.java:81`: `GET /admin/sourcing/works/{externalId}/availability?language=` devolve `LanguageAvailability` com os grupos | doc desatualizado | a corrigir (T038) |
 | D-57 | `docs/ARCHITECTURE.md` §3 `domain/` | domain service "ex.: `QuotaService`, `SlugAllocator`" | os dois estão em `work/application/`; o único domain service em `*/domain` é `identity/domain/InactivityPolicy` | doc desatualizado | a corrigir |
 | D-58 | `docs/ARCHITECTURE.md` §6.6 | "Usuários `ACTIVE` são processados em páginas de 50 via `Pageable`" | `UserRepository.java:42` `findEligibleForInactivity` devolve `List` já filtrada pelo limiar de aviso; `RunInactivityUseCase.java:73` percorre a lista | doc desatualizado | a corrigir |

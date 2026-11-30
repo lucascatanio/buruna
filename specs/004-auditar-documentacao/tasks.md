@@ -125,8 +125,8 @@ de decisão → doc em `auditado` → commit `docs(<doc>): ...`.
 - [X] T024 [US4] TESTING: formulário de decisão dos `código suspeito` de T023 (por exemplo teste fora do padrão do princípio V), aplicado em `docs/TESTING.md`. Doc em `auditado`. Commit `docs(testing): alinha a pirâmide aos testes que existem`
 - [ ] T025 [US1] SECURITY: registrar os achados de T013 e corrigir `SECURITY.md`, fora do desenho do ciclo do JWT
 - [ ] T026 [US4] SECURITY: formulário de decisão dos `código suspeito` de T025, aplicado em `SECURITY.md`. Doc em `auditado` só depois de T044. Commit `docs(security): alinha o texto ao código`
-- [ ] T027 [US1] Glossário: registrar os achados de T014 e corrigir `docs/glossario-dominio.md`
-- [ ] T028 [US4] Glossário: formulário de decisão dos `código suspeito` de T027, aplicado em `docs/glossario-dominio.md`. Doc em `auditado`. Commit `docs(glossario): alinha termos ao código`
+- [X] T027 [US1] Glossário: registrar os achados de T014 e corrigir `docs/glossario-dominio.md`
+- [X] T028 [US4] Glossário: formulário de decisão dos `código suspeito` de T027, aplicado em `docs/glossario-dominio.md`. Doc em `auditado`. Commit `docs(glossario): alinha termos ao código`
 
 **Checkpoint**: rodar e mostrar a saída de `python3 $SCRATCH/check-links.py` (só docs de
 referência) e de `git diff --stat origin/dev...HEAD` (só docs do escopo e a pasta da
