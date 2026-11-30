@@ -56,14 +56,14 @@ Dois pacotes adicionais fora desse modelo, por não serem bounded contexts de do
 
 ## 3. Camadas e regra de dependência
 
-```
-        web  ─────────►  application  ─────────►  domain
-                              │                      ▲
-                              ▼                      │
-                         persistence  ──────────────┘
-                              │
-                              ▼
-                    (portas: StorageClient, EmailSender — em shared/)
+```mermaid
+flowchart LR
+    web --> application
+    application --> domain
+    application --> persistence
+    persistence --> domain
+    application -.->|portas| ports["shared/: StorageClient, EmailSender, Clock"]
+    web -.->|"só identity.domain.User, via @AuthenticationPrincipal"| domain
 ```
 
 - **`domain/`** — agregados ricos (invariantes como método, sem setter público), Value
@@ -146,19 +146,27 @@ convenções:
 
 ### 6.1 Cadastro e aprovação
 
-```
-VISITANTE               BROWSER                    BACKEND (identity)              ADMIN
-   │── preenche form ────►│                              │                            │
-   │                      │── POST /auth/register ──────►│                            │
-   │                      │                              │ rate limit (5/h) + hCaptcha│
-   │                      │                              │ User{PENDING} + BCrypt     │
-   │                      │                              │─── e-mail admins (lote) ──►│
-   │                      │◄── 201 Created ──────────────│                            │
-   │                      │                              │◄── GET /admin/users/pending│
-   │                      │                              │─── lista pendentes ───────►│
-   │                      │                              │◄── POST /admin/users/{id}/approve │
-   │                      │                              │ status→ACTIVE, e-mail      │
-   │◄── e-mail: aprovado ─────────────────────────────────────────────────────────────┘
+```mermaid
+sequenceDiagram
+    actor V as Visitante
+    participant B as Navegador
+    participant API as Backend (identity)
+    actor A as Admin
+    V->>B: preenche o cadastro
+    B->>API: POST /auth/register
+    Note over API: rate limit (5/h) e hCaptcha
+    alt e-mail novo
+        API->>API: User PENDING, senha com BCrypt
+        API-)A: e-mail aos admins (lote)
+    else e-mail já cadastrado
+        API-)V: e-mail avisando o dono da conta
+    end
+    API-->>B: 201 Created, igual nos dois casos
+    A->>API: GET /admin/users/pending
+    API-->>A: lista de pendentes
+    A->>API: POST /admin/users/{id}/approve
+    API->>API: status ACTIVE
+    API-)V: e-mail: conta aprovada
 ```
 
 Use case: `identity.application.admin.UserService` (aprovação/rejeição), controller
@@ -172,20 +180,29 @@ rotation e reset de senha — em [SECURITY.md](../SECURITY.md#ciclo-de-vida-do-j
 
 ### 6.3 Leitura de obra
 
-```
-BROWSER                              BACKEND (reading)                    GCS
-  │── GET /works?page=0&size=20 ───►│ (work.application.CatalogQueryUseCase / FindPublicWorkUseCase)
-  │◄── lista de obras ───────────────│
-  │── GET /works/{slugOrId} ──────────►│
-  │◄── detalhes + volumes ───────────│
-  │── GET /reader/{volumeId}/url ────►│
-  │                                  │── signed URL (GetVolumeAccessUseCase) ──►│
-  │                                  │◄── signed URL (30 min) ──────────────────│
-  │                                  │ incrementa view_count + ReadingHistory   │
-  │◄── { url } ───────────────────────│
-  │── GET <signed URL> ────────────────────────────────────────────────────────►│
-  │◄── PDF binário ─────────────────────────────────────────────────────────────│
-  │── POST /reader/{volumeId}/progress { currentPage } ──►│ upsert ReadingProgress
+```mermaid
+sequenceDiagram
+    participant B as Navegador
+    participant API as Backend
+    participant G as GCS
+    B->>API: GET /works?page=0&size=20
+    Note right of API: work: CatalogQueryUseCase
+    API-->>B: lista de obras
+    B->>API: GET /works/{slugOrId}
+    Note right of API: work: FindPublicWorkUseCase
+    API-->>B: detalhes e volumes
+    B->>API: GET /reader/{volumeId}/url
+    API->>API: GetVolumeAccessUseCase assina a URL de leitura (V4, 30 min)
+    API->>API: incrementa view_count e grava ReadingHistory
+    API-->>B: { url }
+    B->>G: GET na URL assinada
+    G-->>B: PDF
+    opt URL vencida (403 do GCS)
+        B->>API: GET /reader/{volumeId}/url
+        API-->>B: URL nova
+    end
+    B->>API: POST /reader/{volumeId}/progress { currentPage }
+    API->>API: upsert ReadingProgress
 ```
 
 A listagem traz os idiomas de cada obra e aceita `?language=` (`GET /works/languages` dá a lista
@@ -197,17 +214,24 @@ Se a signed URL expirar (403 do GCS), o frontend pede uma nova via o mesmo endpo
 
 ### 6.3.1 Leitura de capítulo
 
-```
-BROWSER                                  BACKEND                                     GCS
-  │── GET /works/{id}/chapters/languages ►│ (work) ListChaptersUseCase                 │
-  │── GET /works/{id}/chapters?language= ►│ publicados, em ordem de leitura            │
-  │── GET /reader/works/{id}/chapter-progress ►│ (reading) "continuar lendo" + lidos   │
-  │── GET /reader/chapters/{id} ─────────►│ (reading) → work.GetChapterForReadingUseCase
-  │                                       │   acesso, view_count, vizinhos no idioma   │
-  │                                       │ histórico + WindowedSignedUrls (ADR-07)     │
-  │◄── páginas [{url, w, h}], anterior/próximo, urlsExpireAt ─│                         │
-  │── GET <url da página> (prefetch) ─────────────────────────────────────────────────►│
-  │── POST /reader/chapters/{id}/progress { currentPage } ►│ total vem do capítulo     │
+```mermaid
+sequenceDiagram
+    participant B as Navegador
+    participant API as Backend
+    participant G as GCS
+    B->>API: GET /works/{id}/chapters/languages
+    B->>API: GET /works/{id}/chapters?language=
+    Note right of API: work: ListChaptersUseCase, publicados em ordem de leitura
+    B->>API: GET /reader/works/{id}/chapter-progress
+    Note right of API: reading: continuar lendo e capítulos lidos
+    B->>API: GET /reader/chapters/{id}
+    API->>API: work.GetChapterForReadingUseCase: acesso, view_count, vizinhos no idioma
+    API->>API: histórico e URLs por janela (WindowedSignedUrls, ADR-07)
+    API-->>B: páginas [{url, w, h}], anterior e próximo, urlsExpireAt
+    B->>G: GET nas URLs das páginas (prefetch)
+    G-->>B: imagens
+    B->>API: POST /reader/chapters/{id}/progress { currentPage }
+    Note right of API: o total de páginas vem do capítulo
 ```
 
 Capítulo em processamento, que falhou ou tirado do ar responde 404; capítulo de obra privada
@@ -235,6 +259,24 @@ backend nunca toca os bytes do arquivo — ver [ADR-24](#adr-24),
 [ADR-25](#adr-25) e [ADR-40](#adr-40)
 (objectName vinculado à obra + prefixo `pending/`).
 
+```mermaid
+sequenceDiagram
+    participant B as Navegador
+    participant API as Backend (work)
+    participant G as GCS
+    B->>API: POST /works/{id}/volumes/upload-url
+    API->>API: GeneratePublicVolumeUploadUrlUseCase: nome pending/volumes/{workId}/{uuid}.pdf
+    API-->>B: URL de PUT assinada (15 min)
+    B->>G: PUT do PDF
+    B->>API: POST /works/{id}/volumes/finalize { objectName }
+    API->>API: FinalizePublicVolumeUseCase: VolumeObjectName.parsePending (pendente desta obra?)
+    API->>G: lê os metadados (MD5 e tamanho)
+    API->>API: hash já existe numa obra pública? recusa
+    API->>G: move para volumes/{workId}/{uuid}.pdf
+    API->>API: grava o Volume
+    API-->>B: 201 Created
+```
+
 ### 6.4.1 Upload de capítulo (CBZ, CBR ou PDF)
 
 Mesmo desenho em duas fases do volume, com a extração das páginas fora da requisição
@@ -242,19 +284,26 @@ Mesmo desenho em duas fases do volume, com a extração das páginas fora da req
 (coleção privada, com quota; `PrivateChapterController`) e `/works/{id}/chapters/...`
 (catálogo, colaborador dono ou ADMIN; `ChapterController`).
 
-```
-BROWSER                       BACKEND (work)                              GCS / Cloud Run Job
-  │── POST .../upload-url ───►│ número livre? (aviso antecipado)           │
-  │◄── URL de PUT ────────────│ pending/chapters/{workId}/{uuid}.cbz        │
-  │── PUT <signed URL> ─────────────────────────────────────────────────────►│
-  │── POST .../finalize ─────►│ ChapterObjectName.parsePending (ADR-40)     │
-  │                           │ quota (privado) + RegisterChapterUseCase     │
-  │                           │   (lock na obra, ADR-53) → PROCESSING        │
-  │                           │ move → chapter-sources/                      │
-  │◄── 201 PROCESSING ────────│ após o commit: jobs.run(chapterId) ─────────►│ buruna-ingest
-  │                           │                                              │ extrai páginas →
-  │                           │                                              │ chapters/{id}/{n}.{ext}
-  │                           │                                              │ PUBLISHED ou FAILED
+```mermaid
+sequenceDiagram
+    participant B as Navegador
+    participant API as Backend (work)
+    participant G as GCS
+    participant J as Job buruna-ingest
+    B->>API: POST .../chapters/upload-url
+    API->>API: número livre? (aviso antecipado)
+    API-->>B: URL de PUT para pending/chapters/{workId}/{uuid}.{ext}
+    B->>G: PUT do arquivo
+    B->>API: POST .../chapters/finalize
+    API->>API: ChapterObjectName.parsePending (ADR-40)
+    API->>API: quota (coleção privada) e RegisterChapterUseCase sob lock na obra (ADR-53)
+    Note right of API: capítulo nasce PROCESSING
+    API->>G: move para chapter-sources/
+    API-)J: depois do commit: jobs.run(chapterId)
+    API-->>B: 201 PROCESSING
+    J->>G: lê o arquivo e grava as páginas em chapters/{id}/{n}.{ext}
+    J->>J: PUBLISHED, ou FAILED com o motivo
+    Note over API,J: no profile local, a extração roda na própria requisição, depois do commit (InlineChapterIngestTrigger)
 ```
 
 Use cases: `GenerateChapterUploadUrlUseCase`, `FinalizeChapterUploadUseCase`,
@@ -269,20 +318,30 @@ ADM, em `/admin/sourcing` (`AdminSourcingController`). A fonte fica atrás de
 `shared.source.ExternalSource`; o estado
 mora no contexto `sourcing` ([ADR-47](#adr-47)).
 
-```
-BROWSER (ADM)                     BACKEND (sourcing → work)                    Cloud Run Job
-  │── GET /search?q= ────────────►│ ExternalSource.search (+ já acompanhada?)    │
-  │── GET /works/{id}/groups ────►│ grupos do idioma, por nº de capítulos        │
-  │── POST /imports ─────────────►│ metadados e capa (fora da transação)         │
-  │                               │ lock no lease: já acompanhada? → 409         │
-  │                               │ work.CreateImportedWorkUseCase (ou vínculo)  │
-  │                               │ TrackedWork; após o commit: jobs.run ───────►│ --sourcing.run
-  │◄── 201 ───────────────────────│                                              │ lease do MangaDex
-  │                               │                                              │ lista versões → escolha
-  │                               │                                              │ por versão PENDING:
-  │                               │                                              │  RegisterChapter (PROCESSING)
-  │                               │                                              │  páginas original + data-saver
-  │                               │                                              │  PublishImportedChapter
+```mermaid
+sequenceDiagram
+    actor A as ADM
+    participant API as Backend (sourcing → work)
+    participant F as MangaDex
+    participant J as Job buruna-ingest
+    A->>API: GET /admin/sourcing/search?q=
+    API->>F: ExternalSource.search
+    API-->>A: resultados, marcando as obras já acompanhadas
+    A->>API: GET /admin/sourcing/works/{externalId}/availability?language=
+    API-->>A: capítulos disponíveis e grupos do idioma
+    A->>API: POST /admin/sourcing/imports
+    API->>F: metadados e capa, fora da transação
+    API->>API: lock no lease: já acompanhada? 409
+    API->>API: work.CreateImportedWorkUseCase (ou vínculo a obra existente) e TrackedWork
+    API-)J: depois do commit: jobs.run com --sourcing.run
+    API-->>A: 201
+    J->>J: segura o lease do MangaDex
+    J->>F: lista as versões e escolhe uma por capítulo
+    loop cada versão PENDING
+        J->>J: RegisterChapter (PROCESSING)
+        J->>F: baixa as páginas, original e data-saver
+        J->>J: PublishImportedChapter
+    end
 ```
 
 O sync ([ADR-49](#adr-49)) é o mesmo Job com `--sourcing.sync=true`,
@@ -323,11 +382,34 @@ para criar obra + volume na coleção privada; `SubmitForApprovalUseCase` para s
 `PromoteWorkUseCase` para promoção direta (`COLLABORATOR`+) sem revisão. Os dois
 caminhos (promote × submit→approve) coexistem por decisão de domínio.
 
-Validação de unicidade no promote/aprovação é só contra obras públicas — ver
-[ADR-17](#adr-17) e [ADR-18](#adr-18).
+A checagem de título e de hash contra obras públicas acontece só na promoção direta; a
+aprovação de submissão não checa, e quem revisa decide — ver [ADR-17](#adr-17) e
+[ADR-18](#adr-18).
 
 > `WorkSubmissionStatus` é `PENDING` → `APPROVED` | `REJECTED`; a promoção direta encerra uma
 > submissão aberta sem status — ver [`docs/glossario-dominio.md`](glossario-dominio.md) §3.
+
+```mermaid
+sequenceDiagram
+    actor U as Usuário
+    participant API as Backend (work)
+    actor A as Admin
+    U->>API: POST /my/works
+    Note right of API: CreatePrivateWorkUseCase, qualquer usuário autenticado
+    U->>API: POST /my/works/{id}/volumes/upload-url e /finalize
+    Note right of API: GenerateVolumeUploadUrlUseCase e FinalizeVolumeUseCase, dentro da quota
+    alt promoção direta (COLLABORATOR ou ADMIN)
+        U->>API: POST /my/works/{id}/promote
+        API->>API: PromoteWorkUseCase: título ou hash já públicos? 409
+        API->>API: obra pública, submissão aberta encerrada sem status
+    else submissão à revisão
+        U->>API: POST /my/works/{id}/submit
+        API->>API: SubmitForApprovalUseCase: PENDING
+        A->>API: POST /admin/submissions/{id}/approve ou /reject
+        API->>API: ReviewSubmissionUseCase: APPROVED (pública) ou REJECTED (com motivo)
+        API-)U: e-mail com o resultado
+    end
+```
 
 ### 6.6 Inatividade automática
 
@@ -343,6 +425,24 @@ Para deletar a coleção privada de um usuário desativado, o `identity` chama o
 público `work.application.maintenance.DeletePrivateCollectionForUserUseCase` — exemplo
 concreto de cross-context via `application`, não via acesso direto a `persistence`.
 
+```mermaid
+sequenceDiagram
+    participant S as Cloud Scheduler
+    participant API as Backend
+    participant W as work
+    participant E as Resend
+    S->>API: POST /admin/jobs/inactivity com X-Job-Secret, diário
+    API->>API: RunInactivityUseCase: findEligibleForInactivity
+    Note right of API: só ACTIVE que passaram do limiar de aviso
+    API->>API: InactivityPolicy.decide para cada um
+    API-)E: e-mails de aviso, num lote só
+    loop cada usuário a desativar
+        API->>W: DeletePrivateCollectionForUserUseCase
+        API->>API: User.deactivate(), status INACTIVE
+        API->>API: apaga os arquivos no GCS, best-effort
+    end
+```
+
 ### 6.6.1 Arquivos órfãos de volumes
 
 O delete de volume apaga a linha na transação e o arquivo do GCS depois, best-effort
@@ -354,6 +454,25 @@ inatividade), lista `volumes/` via `StorageClient.list`, confere os nomes contra
 `Clock` injetado). Falha em um objeto é logada em WARN e o job segue. `?dryRun=true` só conta,
 e uma trava aborta sem apagar nada se os órfãos passarem de 5 e de 10% do analisado. Roda
 semanalmente no Cloud Scheduler (ver [DEPLOYMENT.md](DEPLOYMENT.md)).
+
+```mermaid
+sequenceDiagram
+    participant S as Cloud Scheduler
+    participant API as Backend
+    participant G as GCS
+    S->>API: POST /admin/jobs/storage-orphans com X-Job-Secret, semanal
+    API->>G: StorageClient.list de volumes/
+    API->>API: DeleteOrphanVolumeFilesUseCase: confere contra volumes.file_url
+    Note right of API: órfão = sem linha e criado há mais de 7 dias
+    alt dryRun=true
+        API-->>S: só a contagem
+    else órfãos acima de 5 e de 10% do analisado
+        API-->>S: aborta sem apagar nada
+    else
+        API->>G: apaga cada órfão (falha vira WARN e o job segue)
+        API-->>S: contagem
+    end
+```
 
 ### 6.7 Deleção de conta
 
@@ -374,6 +493,24 @@ A linha do usuário fica porque `works.owner_id` e `volumes.uploaded_by` são `R
 conteúdo público que ele criou ou enviou continua no catálogo, apontando para a conta
 anonimizada. A coleção sai antes da anonimização para que uma falha no meio deixe a conta
 ainda utilizável e o pedido possa ser repetido.
+
+```mermaid
+sequenceDiagram
+    actor U as Usuário
+    participant API as Backend (identity)
+    participant W as work
+    participant G as GCS
+    U->>API: DELETE /auth/account com senha e código TOTP
+    API->>API: AccountService.confirmOwnership
+    alt senha ou TOTP errados
+        API-->>U: 403, com a falha de TOTP gravada
+    else confirmado
+        API->>W: DeletePrivateCollectionForUserUseCase
+        API->>API: AccountService.anonymize: apaga os tokens e chama User.anonymize()
+        API->>G: apaga volumes privados e avatar, best-effort
+        API-->>U: 204 No Content
+    end
+```
 
 ## 7. Registro de decisões
 

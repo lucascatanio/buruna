@@ -6,7 +6,7 @@
 
 | Doc | Estado | Divergências |
 |---|---|---|
-| `docs/ARCHITECTURE.md` | em auditoria (falta o diagrama) |  |
+| `docs/ARCHITECTURE.md` | auditado | D-53 (§6.5), D-56 a D-65 |
 | `docs/DATABASE.md` | auditado | D-16 a D-23 |
 | `docs/DEVELOPMENT.md` | auditado | D-24 a D-29 |
 | `docs/TESTING.md` | auditado | D-30, D-31, D-32, D-33 |
@@ -79,7 +79,7 @@
 | D-53 | `docs/glossario-dominio.md` §7 Conflito de publicação | "Promoção/aprovação falha se já existe título público igual … ou hash" | só `PromoteWorkUseCase.java:45,52` checa; `ReviewSubmissionUseCase.approve` (l.34-39) e `Work.approve()` não | código suspeito | decisão: doc segue o código; o fluxo de submissão vai sair (sem issue); doc corrigido |
 | D-54 | constituição III (glossário cita os métodos) | tempo vem de `Clock` injetado, nunca de `now()` solto | `Work.java:261,272,282` (submissão, aprovação, rejeição) e `Tag.softDelete` (`Tag.java:53`) usam `OffsetDateTime.now()` em método de negócio | código suspeito | decisão (b): issue |
 | D-55 | `docs/glossario-dominio.md` §5.1 | `TrackedWork` "`ACTIVE` ou `PAUSED`", sem dizer o que pausa | `TrackedWork.java:48`: `FAILURES_BEFORE_PAUSE = 8`; `SourceChapter.MAX_ATTEMPTS = 3` | doc desatualizado | doc corrigido |
-| D-56 | `docs/ARCHITECTURE.md` §6.4.2 (desenho) | "GET /works/{id}/groups → grupos do idioma" | `sourcing/web/AdminSourcingController.java:81`: `GET /admin/sourcing/works/{externalId}/availability?language=` devolve `LanguageAvailability` com os grupos | doc desatualizado | a corrigir (T038) |
+| D-56 | `docs/ARCHITECTURE.md` §6.4.2 (desenho) | "GET /works/{id}/groups → grupos do idioma" | `sourcing/web/AdminSourcingController.java:81`: `GET /admin/sourcing/works/{externalId}/availability?language=` devolve `LanguageAvailability` com os grupos | doc desatualizado | doc corrigido |
 | D-57 | `docs/ARCHITECTURE.md` §3 `domain/` | domain service "ex.: `QuotaService`, `SlugAllocator`" | os dois estão em `work/application/`; o único domain service em `*/domain` é `identity/domain/InactivityPolicy` | doc desatualizado | doc corrigido |
 | D-58 | `docs/ARCHITECTURE.md` §6.6 | "Usuários `ACTIVE` são processados em páginas de 50 via `Pageable`" | `UserRepository.java:42` `findEligibleForInactivity` devolve `List` já filtrada pelo limiar de aviso; `RunInactivityUseCase.java:73` percorre a lista | doc desatualizado | doc corrigido |
 | D-59 | `docs/ARCHITECTURE.md` §6.6 | "chamado diariamente pelo Cloud Scheduler (ADR-42)" | ADR-42 é o reset de senha pelo Pub/Sub; o agendamento é a ADR-03 (§7) | doc desatualizado | doc corrigido |
@@ -96,6 +96,17 @@
 | Doc e seção | Tipo | Substitui | Conferido |
 |---|---|---|---|
 | `docs/DATABASE.md` §1 | `erDiagram` | desenho de entidades em texto | gerado do `\d+` das 19 tabelas; FR-012 conferido (anotações do desenho viraram a lista abaixo do diagrama) |
+| `docs/ARCHITECTURE.md` §3 | `flowchart` | desenho das camadas | as portas passam a sair da `application` (quem usa `StorageClient` e `EmailSender`), e a exceção da `web` aparece pontilhada |
+| `docs/ARCHITECTURE.md` §6.1 | `sequenceDiagram` | desenho do cadastro | acrescenta o e-mail já cadastrado (201 igual, aviso ao dono) |
+| `docs/ARCHITECTURE.md` §6.3 | `sequenceDiagram` | desenho da leitura de obra | a assinatura V4 é local, sem chamada ao GCS; renovação no 403 em `opt` |
+| `docs/ARCHITECTURE.md` §6.3.1 | `sequenceDiagram` | desenho da leitura de capítulo | igual ao desenho |
+| `docs/ARCHITECTURE.md` §6.4 | `sequenceDiagram` | novo | `FinalizePublicVolumeUseCase`: parse, metadados, hash, move, grava; 201 |
+| `docs/ARCHITECTURE.md` §6.4.1 | `sequenceDiagram` | desenho do upload de capítulo | `jobs.run` antes da resposta (no `afterCommit`); nota do profile `local` |
+| `docs/ARCHITECTURE.md` §6.4.2 | `sequenceDiagram` | desenho da importação | D-56 corrigida (`/availability`) |
+| `docs/ARCHITECTURE.md` §6.5 | `sequenceDiagram` | novo | promoção direta e submissão; rotas de `/admin/submissions` |
+| `docs/ARCHITECTURE.md` §6.6 | `sequenceDiagram` | novo | avisos num lote só; desativação apaga coleção e arquivos |
+| `docs/ARCHITECTURE.md` §6.6.1 | `sequenceDiagram` | novo | `dryRun` e trava |
+| `docs/ARCHITECTURE.md` §6.7 | `sequenceDiagram` | novo | 403 na falha, 204 no sucesso |
 
 ## Decisões do mantenedor
 
