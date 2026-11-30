@@ -8,7 +8,7 @@
 
 | Doc | Estado | Divergências |
 |---|---|---|
-| `docs/ARCHITECTURE.md` | auditado | D-53 (§6.5), D-56 a D-65, D-73 |
+| `docs/ARCHITECTURE.md` | auditado | D-53 (§6.5), D-56 a D-65, D-73, D-75 |
 | `docs/DATABASE.md` | auditado | D-16 a D-23 |
 | `docs/DEVELOPMENT.md` | auditado | D-24 a D-29, D-72, D-74 |
 | `docs/TESTING.md` | auditado | D-30, D-31, D-32, D-33 |
@@ -23,6 +23,7 @@
 | D-72 | `docs/DEVELOPMENT.md` Subir o Postgres | "As credenciais … vêm do `.env` na raiz" (sem dizer como criá-lo) | teste do zero (T054): num worktree novo, `scripts/dev-env.sh up` responde "falta o .env na raiz: copie o .env.example e ajuste (docs/DEVELOPMENT.md)", e a DEVELOPMENT não tem esse passo | doc desatualizado | doc corrigido |
 | D-73 | `docs/ARCHITECTURE.md` §3, l.86 | "`Work` raiz com `Volume`, um agregado por caso público/privado" | amostra de 20 (T056): um só agregado `Work` cobre público e privado pelo `isPublic` (`work/domain/Work.java`, glossário §1) | doc desatualizado | doc corrigido |
 | D-74 | `docs/DEVELOPMENT.md` (ausente); `docker-compose.yml:4,21,65,71` | não cita | `container_name` fixo: dois checkouts ou worktrees não sobem o compose ao mesmo tempo (`Conflict. The container name "/buruna_postgres" is already in use`, T054) | código suspeito | decisão: issue para o compose; DEVELOPMENT avisa; doc corrigido; issue #184 |
+| D-75 | `docs/ARCHITECTURE.md` §3 Cross-context | lista com as regras de fronteira, de `nativeQuery`/`JOIN` e de RBAC/posse | segunda amostra (T062): repete os princípios II e IV da constituição (`constitution.md:31-45,61-66`) | regra repetida | doc corrigido |
 | `.github/ISSUE_TEMPLATE/feature_request.md` | auditado | nenhuma |
 
 ## Divergências
@@ -151,3 +152,7 @@ Com `gcloud` só de leitura, liberado pelo mantenedor em 2026-11-30 (só nomes d
 - Pub/Sub `password-reset-push`: push para `/api/internal/pubsub/password-reset`, ack 30 s, retenção 1 h.
 - Frontend: só `BACKEND_PROXY_SECRET`. VM `buruna-db` e2-micro em `us-east1-b`.
 
+## Amostras de afirmações (SC-002)
+
+- T056 (semente 20261130): 19 de 20; a que falhou virou a D-73, corrigida.
+- T062 (semente 20261201), conferida por subagente que não participou das correções: 20 de 20. Observação de texto: regra repetida na ARCHITECTURE §3, registrada como D-75 e corrigida.

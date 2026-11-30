@@ -323,3 +323,7 @@ Agent: "Varredura de docs/glossario-dominio.md" (T014)
 - Os commits ficam por doc, nesta ordem, para a revisão do PR andar doc a doc.
 - A pasta da feature não tem `contracts/`: a feature não expõe interface.
 - Se a `dev` andar durante o trabalho, T051 cobre a reauditoria antes do PR.
+
+## Phase 7: Convergence
+
+- [X] T062 Sortear uma nova amostra de 20 afirmações verificáveis dos 13 docs (pelo menos uma por doc de referência, semente diferente da T056), conferir com um subagente que não participou das correções e confirmar 20 de 20; falha volta o doc para `em auditoria`, per SC-002 (partial)

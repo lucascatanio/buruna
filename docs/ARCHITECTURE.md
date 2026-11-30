@@ -88,16 +88,13 @@ Fronteiras de agregado (`Work` raiz com `Volume`; um só agregado cobre obra pú
 
 ### Cross-context
 
-- Um contexto **nunca** importa `domain`/`persistence` de outro — só o `application`
-  (use case público) do outro contexto.
-- Referências cross-contexto são por **UUID** (`actorId`, `ownerId`), nunca a entidade
-  de outro contexto.
-- `@Query(nativeQuery=true)` e `JOIN` entre tabelas de contextos diferentes são
-  proibidos — passe por um use case público. Ver [ADR-39](#adr-39)
-  para o caso concreto que motivou a regra (`reading` lendo `volumes` de `work`).
-- RBAC (`@PreAuthorize`) na borda; ownership (posse) verificada na `application` via
-  `actorId`. Autorização unificada e fim do acoplamento `identity ↔ work`:
-  [ADR-35](#adr-35).
+As regras de fronteira (só a `application` pública do outro contexto, referência por UUID,
+sem `nativeQuery` nem `JOIN` entre contextos) estão na
+[constituição, princípio II](../.specify/memory/constitution.md#ii-fronteiras-entre-contextos-são-testadas-não-combinadas),
+e a divisão entre RBAC na borda e posse na `application`, no
+[princípio IV](../.specify/memory/constitution.md#iv-segurança-por-padrão). Os casos que
+motivaram as regras: [ADR-39](#adr-39) (`reading` lendo `volumes` de `work`) e
+[ADR-35](#adr-35) (autorização unificada e fim do acoplamento `identity ↔ work`).
 
 ### Exceções
 
