@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Issue**: pendente (o mantenedor abre depois; a spec é atualizada com o número)
+**Issue**: [#176](https://github.com/lucascatanio/buruna/issues/176)
 
 **Input**: User description: "preciso verificar se a documentação do projeto realmente reflete o estado atual da codebase (em código e arquitetura) e se não tiver atualizar os docs". Escopo combinado: docs de referência e docs de entrada; os diagramas e tabelas de banco que hoje estão em texto viram imagens, e os fluxos viram diagramas de sequência. Divergência em que o código parece errado é decidida caso a caso pelo mantenedor.
 
@@ -240,5 +240,4 @@ a decisão do mantenedor e o destino (doc ajustado, issue aberta ou os dois).
   com spec pelo tamanho da auditoria. Como o PR não muda código de aplicação, o portão de
   `validation.md` do CI não se aplica; a validação é o registro de divergências e os
   critérios acima.
-- A issue no GitHub ainda não existe. O mantenedor abre durante o trabalho, a spec passa a
-  citá-la, e ela é pré-requisito do PR (constituição, regra 1).
+- A issue da feature é a #176, aberta durante o trabalho (constituição, regra 1).

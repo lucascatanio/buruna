@@ -7,8 +7,7 @@ description: "Tarefas da auditoria da documentação contra o código"
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md),
 [data-model.md](data-model.md), [quickstart.md](quickstart.md)
 
-**Issue**: pendente. O mantenedor abre durante o trabalho; T060 grava o número, e sem ele
-o PR não abre (constituição, regra 1).
+**Issue**: [#176](https://github.com/lucascatanio/buruna/issues/176)
 
 **Tests**: não há teste automatizado novo. A feature não muda código de aplicação
 (FR-006). Os checkpoints mostram o `git diff --stat origin/dev...HEAD` (prova de que
@@ -213,10 +212,10 @@ apontam para os lugares certos.
 - [X] T055 Quickstart 6 e 9: links e versões e portões dos docs de entrada
 - [X] T056 Quickstart 7 (SC-002, FR-014): sortear 20 afirmações verificáveis dos 13 docs (pelo menos uma por doc de referência) e passar para um subagente Sonnet que não fez varredura nem correção daqueles docs, com o pedido de conferir cada uma no repositório e devolver evidência, e de apontar texto reescrito fora do pt-BR, prolixo ou que repete regra da constituição. Uma falha volta o doc para `em auditoria` e repete o ciclo da Fase 3
 - [X] T057 Quickstart 10 (FR-006 e *Complexity Tracking* do plano): `git diff --stat origin/dev...HEAD` só com arquivos do escopo e a pasta da feature; depois `./mvnw clean test` em `backend/` (Docker ligado) e `npm run build` em `frontend/`, mostrando a saída dos três. Vermelho em qualquer um: parar e investigar antes de seguir
-- [ ] T058 Revisar o `specs/004-auditar-documentacao/auditoria.md` do começo ao fim: toda divergência com evidência e destino, nenhum `aguardando decisão`, toda decisão do mantenedor registrada, tabela "Diagramas" com os 14 diagramas (1 na DATABASE, 11 na ARCHITECTURE, 1 na DEPLOYMENT e 1 na SECURITY)
-- [ ] T059 Mostrar ao mantenedor a lista das issues a abrir (das decisões (a) e (b) da R7 e de bugs achados), com título e corpo de cada uma, e abrir só as que ele confirmar (`gh issue create`). Gravar os números nos destinos do `auditoria.md`
-- [ ] T060 Issue da feature (constituição, regra 1): pedir ao mantenedor o número da issue desta auditoria e gravá-lo no campo **Issue** de `specs/004-auditar-documentacao/spec.md` e deste `tasks.md`. Sem o número, parar aqui: a Entrega não começa
-- [ ] T061 Rodar `/engineering:code-review` no diff contra a `dev` (`git diff origin/dev...HEAD`) e tratar os achados. Commit `docs(specs): registro da auditoria (#<issue>)`
+- [X] T058 Revisar o `specs/004-auditar-documentacao/auditoria.md` do começo ao fim: toda divergência com evidência e destino, nenhum `aguardando decisão`, toda decisão do mantenedor registrada, tabela "Diagramas" com os 14 diagramas (1 na DATABASE, 11 na ARCHITECTURE, 1 na DEPLOYMENT e 1 na SECURITY)
+- [X] T059 Mostrar ao mantenedor a lista das issues a abrir (das decisões (a) e (b) da R7 e de bugs achados), com título e corpo de cada uma, e abrir só as que ele confirmar (`gh issue create`). Gravar os números nos destinos do `auditoria.md`
+- [X] T060 Issue da feature (constituição, regra 1): pedir ao mantenedor o número da issue desta auditoria e gravá-lo no campo **Issue** de `specs/004-auditar-documentacao/spec.md` e deste `tasks.md`. Sem o número, parar aqui: a Entrega não começa
+- [X] T061 Rodar `/engineering:code-review` no diff contra a `dev` (`git diff origin/dev...HEAD`) e tratar os achados. Commit `docs(specs): registro da auditoria (#<issue>)`
 
 **Checkpoint**: saída de T052–T057 mostrada, `auditoria.md` fechado, issue da feature na
 spec. Daqui seguem `/speckit-converge` e `/validar-quickstart`.
