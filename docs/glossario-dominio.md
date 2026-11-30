@@ -33,7 +33,7 @@
 | **Quota** (VO, `identity`) | Cota de armazenamento em GB (`BigDecimal`), com `canFit(usedBytes, additionalBytes)`/`remaining(usedBytes)` em bytes (1 GiB = 1024³). Persistida como atributo do `User`; passada como primitivo para o contexto `work` (ADR-35) — **não** é o mesmo VO de `work.domain.Quota` (ver §3). |
 | **RefreshToken** | Token de renovação de sessão; rotacionado a cada uso. Login novo apaga os anteriores (uma sessão por usuário), e reset de senha e deleção de conta apagam todos. |
 | **PasswordResetToken** | Token de reset de senha, com expiração. |
-| **InactivityPolicy** (domain service puro) | `decide(lastAccessAt, now) → NONE\|WARN\|DEACTIVATE`. Testável sem Spring. Limiares: **> 75 dias** sem acesso → `WARN`; **> 90 dias** → `DEACTIVATE` (exatamente 75 dias → `NONE`; exatamente 90 dias → `WARN`). `lastAccessAt` nulo → `NONE`. |
+| **InactivityPolicy** (domain service puro) | `decide(lastAccessAt, now) → NONE\|WARN\|DEACTIVATE`. Testável sem Spring. Limiares: **> 75 dias** sem acesso → `WARN`; **> 90 dias** → `DEACTIVATE` (exatamente 75 dias → `NONE`; exatamente 90 dias → `WARN`). `lastAccessAt` nulo → `NONE`, mas o `RunInactivityUseCase` passa o `createdAt` de quem nunca entrou, então essa pessoa também recebe aviso e desativação. |
 | **InactivityDecision** (enum) | Resultado da `InactivityPolicy`: `NONE`, `WARN`, `DEACTIVATE`. |
 | **2FA / TOTP** | Segundo fator via TOTP; `startTotpSetup`/`enableTotp`/`disableTotp` no agregado `User`. |
 | **Captcha** | hCaptcha no registro (o login não tem); desligado quando `app.hcaptcha.secret` está vazio, o que só é aceito no profile `local`. |
