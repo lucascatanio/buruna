@@ -18,7 +18,7 @@
 
 Biblioteca digital de mangás, manhwas e livros: capítulos por idioma, leitor de imagens
 pensado para o celular em 4G, livros em PDF e EPUB, e obras importadas do MangaDex e de
-outros sites (pelo manga-downloader), com as do MangaDex acompanhadas.
+outros sites (pelo manga-downloader, ainda sem tela), com as do MangaDex acompanhadas.
 
 **[buruna.com.br](https://buruna.com.br)**
 
@@ -39,7 +39,8 @@ TypeScript, Vite, shadcn/ui, Tailwind CSS, pdf.js e foliate-js. Deploy em Cloud 
   Cloud Run Job; leitor com página a página ou rolagem, versão leve e pré-carregamento.
 * Livros em PDF (lido por trechos) e EPUB (foliate-js, com o conteúdo isolado por CSP).
 * Import e sync do MangaDex: grupo preferido por idioma, avisos ao ADM e e-mail diário.
-  Import de outros sites pelo manga-downloader, com metadados do AniList.
+  Import de outros sites pelo manga-downloader, com metadados do AniList (por enquanto só
+  pela API, sem tela).
 * Arquivos no Google Cloud Storage, privados, acessados só por URLs assinadas.
 * Migrations versionadas com Flyway.
 * Testes automatizados com JUnit, Testcontainers e ArchUnit.
