@@ -32,13 +32,13 @@
 | D-06 | `docs/DEPLOYMENT.md` §1 (desenho) | só o Scheduler `buruna-inactivity` | §2 e §7 do mesmo doc e `JobController`: também `buruna-storage-orphans`, `buruna-sourcing-sync` e o Job `buruna-ingest` | doc desatualizado | a corrigir (T043) |
 | D-07 | `docs/DEPLOYMENT.md` §1 (desenho) | "gcloud run deploy (buruna-backend / buruna-frontend)" | `.github/workflows/deploy.yml:41-63`: imagem `buruna-ingest` (`--target ingest`) e `gcloud run jobs update buruna-ingest`; front `needs: deploy-backend` | doc desatualizado | a corrigir (T043) |
 | D-08 | `docs/DEPLOYMENT.md` §1 (desenho) | "Secret Manager … injeta env vars no Cloud Run no deploy" | `deploy.yml:48-51,93-96` sem `--set-secrets`; §7 do doc: o deploy preserva os segredos já ligados | doc desatualizado | a corrigir (T043) |
-| D-09 | `docs/DEPLOYMENT.md` §2 | Job: "Mesma imagem do backend" | `backend/Dockerfile:28-35`: alvo `ingest` próprio (Chromium, Xvfb) | doc desatualizado | a corrigir |
-| D-10 | `docs/DEPLOYMENT.md` §2 | "SpringDoc OpenAPI 2.8" | `backend/pom.xml:139`: `3.1.1` | doc desatualizado | a corrigir |
-| D-11 | `docs/DEPLOYMENT.md` §3 | tabela com 3 tipos de URL | faltam upload de capítulo e de volume público, páginas (`WindowedSignedUrls`) e capas; o PUT assinado exige `x-goog-content-length-range` e `Content-Type` (`GcsStorageClient.java:83-108`) | doc desatualizado | a corrigir |
-| D-12 | `docs/DEPLOYMENT.md` §4 | "`allowCredentials: true` — necessário para Authorization header" | quem precisa é o cookie httpOnly do refresh (`AuthController.java:56-64`) | doc desatualizado | a corrigir |
-| D-13 | `docs/DEPLOYMENT.md` §4 | `gcs-cors.json` com `http://localhost` e `http://192.168.100.192` | essas origens estão em `gcs-cors-dev.json`; `gcs-cors.json` só tem as duas de produção | doc desatualizado | a corrigir |
-| D-14 | `docs/DEPLOYMENT.md` §5 | `docker build` sem argumentos | `deploy.yml:37,43,85-88`: `--target service`/`ingest`, imagem `buruna-ingest`, `jobs update`, `--build-arg VITE_HCAPTCHA_SITE_KEY` | doc desatualizado | a corrigir |
-| D-15 | `docs/DEPLOYMENT.md` §8 | "Dependabot só cobre a imagem Docker do backend" | `.github/dependabot.yml`: `allow: elboletaire/manga-downloader` (só ela) | doc desatualizado | a corrigir |
+| D-09 | `docs/DEPLOYMENT.md` §2 | Job: "Mesma imagem do backend" | `backend/Dockerfile:28-35`: alvo `ingest` próprio (Chromium, Xvfb) | doc desatualizado | doc corrigido |
+| D-10 | `docs/DEPLOYMENT.md` §2 | "SpringDoc OpenAPI 2.8" | `backend/pom.xml:139`: `3.1.1` | doc desatualizado | doc corrigido |
+| D-11 | `docs/DEPLOYMENT.md` §3 | tabela com 3 tipos de URL | faltam upload de capítulo e de volume público, páginas (`WindowedSignedUrls`) e capas; o PUT assinado exige `x-goog-content-length-range` e `Content-Type` (`GcsStorageClient.java:83-108`) | doc desatualizado | doc corrigido |
+| D-12 | `docs/DEPLOYMENT.md` §4 | "`allowCredentials: true` — necessário para Authorization header" | quem precisa é o cookie httpOnly do refresh (`AuthController.java:56-64`) | doc desatualizado | doc corrigido |
+| D-13 | `docs/DEPLOYMENT.md` §4 | `gcs-cors.json` com `http://localhost` e `http://192.168.100.192` | essas origens estão em `gcs-cors-dev.json`; `gcs-cors.json` só tem as duas de produção | doc desatualizado | doc corrigido |
+| D-14 | `docs/DEPLOYMENT.md` §5 | `docker build` sem argumentos | `deploy.yml:37,43,85-88`: `--target service`/`ingest`, imagem `buruna-ingest`, `jobs update`, `--build-arg VITE_HCAPTCHA_SITE_KEY` | doc desatualizado | doc corrigido |
+| D-15 | `docs/DEPLOYMENT.md` §8 | "Dependabot só cobre a imagem Docker do backend" | `.github/dependabot.yml`: `allow: elboletaire/manga-downloader` (só ela) | doc desatualizado | doc corrigido |
 | D-16 | `docs/DATABASE.md` §2 | "Por que só 7 índices manuais" | `schema.txt`: 17 índices btree fora de PK e UNIQUE | doc desatualizado | a corrigir |
 | D-17 | `docs/DATABASE.md` §2 | "CHECK(current_page <= total_pages)" | `chk_reading_progress_total_pages CHECK (total_pages IS NULL OR total_pages >= 1 AND current_page <= total_pages)` | doc desatualizado | a corrigir |
 | D-18 | `docs/DATABASE.md` §3 | V13 "54+ tags iniciais" | `grep -c 'INSERT INTO tags' V13__seed_tags.sql` → 52 | doc desatualizado | doc corrigido |
@@ -89,7 +89,7 @@
 | D-63 | `docs/ARCHITECTURE.md` §5 | `types/`: "um arquivo por contexto" | `frontend/src/types/`: também `chapter.ts` e `common.ts`, sem `feedback.ts`; `api/volumeUpload.ts` fora da lista | doc desatualizado | a corrigir |
 | D-64 | `docs/ARCHITECTURE.md` §7 ADR-14 | "`client_max_body_size 600M` e `proxy_request_buffering off`" (Vigente) | `frontend/nginx.conf:5`: `512M`; sem `proxy_request_buffering` | doc desatualizado | a corrigir (só a coluna Situação) |
 | D-65 | `docs/ARCHITECTURE.md` §2 `shared/` | "config de segurança" | `shared/security` tem `RateLimitFilter`, `ProxySecretFilter`, `ClientIpResolver`, `PubSubPushAuthenticator`; `shared/messaging` não citado | doc desatualizado | a corrigir |
-| D-66 | `docs/DEPLOYMENT.md` §7, l.361 e 370 | Job com `SPRING_PROFILES_ACTIVE=ingest` | `gcloud run jobs describe buruna-ingest` → `prod,ingest`; backend `prod` (profile sem arquivo nem `@Profile`, inerte) | doc desatualizado | a corrigir |
+| D-66 | `docs/DEPLOYMENT.md` §7, l.361 e 370 | Job com `SPRING_PROFILES_ACTIVE=ingest` | `gcloud run jobs describe buruna-ingest` → `prod,ingest`; backend `prod` (profile sem arquivo nem `@Profile`, inerte) | doc desatualizado | doc corrigido |
 
 ## Diagramas
 
