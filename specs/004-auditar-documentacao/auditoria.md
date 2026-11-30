@@ -13,12 +13,12 @@
 | `docs/DEPLOYMENT.md` | auditado | D-01 a D-15, D-66 |
 | `SECURITY.md` | auditado | D-34 a D-43 |
 | `docs/glossario-dominio.md` | auditado | D-44 a D-55 |
-| `README.md` | pendente | |
-| `CONTRIBUTING.md` | pendente | |
-| `CLAUDE.md` | pendente | |
-| `.github/pull_request_template.md` | pendente | |
-| `.github/ISSUE_TEMPLATE/bug_report.md` | pendente | |
-| `.github/ISSUE_TEMPLATE/feature_request.md` | pendente | |
+| `README.md` | auditado | D-67, D-68 |
+| `CONTRIBUTING.md` | auditado | D-69, D-70 |
+| `CLAUDE.md` | auditado | nenhuma |
+| `.github/pull_request_template.md` | auditado | nenhuma |
+| `.github/ISSUE_TEMPLATE/bug_report.md` | auditado | D-71 |
+| `.github/ISSUE_TEMPLATE/feature_request.md` | auditado | nenhuma |
 
 ## Divergências
 
@@ -90,6 +90,11 @@
 | D-64 | `docs/ARCHITECTURE.md` §7 ADR-14 | "`client_max_body_size 600M` e `proxy_request_buffering off`" (Vigente) | `frontend/nginx.conf:5`: `512M`; sem `proxy_request_buffering` | doc desatualizado | doc corrigido |
 | D-65 | `docs/ARCHITECTURE.md` §2 `shared/` | "config de segurança" | `shared/security` tem `RateLimitFilter`, `ProxySecretFilter`, `ClientIpResolver`, `PubSubPushAuthenticator`; `shared/messaging` não citado | doc desatualizado | doc corrigido |
 | D-66 | `docs/DEPLOYMENT.md` §7, l.361 e 370 | Job com `SPRING_PROFILES_ACTIVE=ingest` | `gcloud run jobs describe buruna-ingest` → `prod,ingest`; backend `prod` (profile sem arquivo nem `@Profile`, inerte) | doc desatualizado | doc corrigido |
+| D-67 | `README.md` Quickstart | `./mvnw spring-boot:run` sem variáveis; `cd frontend` a partir de `backend/` | `application.yml:3` (`DB_URL` sem default) e as 8 obrigatórias da DEVELOPMENT; o bloco não sobe o backend; `scripts/dev-env.sh up` faz tudo | doc desatualizado | doc corrigido |
+| D-68 | `README.md` descrição e destaques | "obras importadas e acompanhadas do MangaDex" | import de sites pelo manga-downloader com metadados do AniList (ADR-54, `MangaDownloaderClient`) | doc desatualizado | doc corrigido |
+| D-69 | `CONTRIBUTING.md` Fluxo de PR | CI "roda `./mvnw test` em todo PR" | `.github/workflows/ci.yml:3-7,36,38-57`: PR e push para `dev`/`main`, `./mvnw -B clean test` e o build do frontend | doc desatualizado | doc corrigido |
+| D-70 | `CONTRIBUTING.md` checklist | `plan.md` no *Constitution Check* "(o CI confere)" | `scripts/check-spec.sh:48-54` só confere pasta em `specs/` e `validation.md`; o *Constitution Check* é da revisão (constituição, regra 9) | doc desatualizado | doc corrigido |
+| D-71 | `.github/ISSUE_TEMPLATE/bug_report.md` l.20 | contextos `identity/manga/reading/engagement/admin` | não existe `manga`; faltam `work` e `sourcing` (`ls backend/src/main/java/com/buruna`) | doc desatualizado | doc corrigido |
 
 ## Diagramas
 

@@ -17,8 +17,8 @@
 ![License](https://img.shields.io/github/license/lucascatanio/buruna)
 
 Biblioteca digital de mangás, manhwas e livros: capítulos por idioma, leitor de imagens
-pensado para o celular em 4G, livros em PDF e EPUB, e obras importadas e acompanhadas do
-MangaDex.
+pensado para o celular em 4G, livros em PDF e EPUB, e obras importadas do MangaDex e de
+outros sites (pelo manga-downloader), com as do MangaDex acompanhadas.
 
 **[buruna.com.br](https://buruna.com.br)**
 
@@ -39,6 +39,7 @@ TypeScript, Vite, shadcn/ui, Tailwind CSS, pdf.js e foliate-js. Deploy em Cloud 
   Cloud Run Job; leitor com página a página ou rolagem, versão leve e pré-carregamento.
 * Livros em PDF (lido por trechos) e EPUB (foliate-js, com o conteúdo isolado por CSP).
 * Import e sync do MangaDex: grupo preferido por idioma, avisos ao ADM e e-mail diário.
+  Import de outros sites pelo manga-downloader, com metadados do AniList.
 * Arquivos no Google Cloud Storage, privados, acessados só por URLs assinadas.
 * Migrations versionadas com Flyway.
 * Testes automatizados com JUnit, Testcontainers e ArchUnit.
@@ -48,13 +49,14 @@ TypeScript, Vite, shadcn/ui, Tailwind CSS, pdf.js e foliate-js. Deploy em Cloud 
 ## Quickstart local
 
 ```bash
-docker compose up -d postgres   # Postgres em localhost:5433
-cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local \
-  "-Dspring-boot.run.arguments=--app.storage.local.path=/tmp/buruna-storage --app.storage.local.base-url=http://localhost:5173"
-cd frontend && npm install && npm run dev
+cp .env.example .env            # e deixe a RESEND_API_KEY vazia (issue #169)
+scripts/dev-env.sh up           # Postgres (5433), backend no profile local (8080) e Vite (5173)
+scripts/dev-env.sh admin        # cria uma conta ADMIN e mostra o e-mail e a senha
 ```
 
-Variáveis de ambiente obrigatórias e notas de setup: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+O app abre em `http://localhost:5173`. `scripts/dev-env.sh down` derruba o que o `up`
+subiu. Para subir cada parte à mão, as variáveis obrigatórias e as notas de setup:
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Documentação
 

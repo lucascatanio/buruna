@@ -17,4 +17,4 @@ labels: bug
 
 ## Contexto adicional
 
-<!-- Logs, screenshots, versão/branch, bounded context afetado (identity/manga/reading/engagement/admin). -->
+<!-- Logs, screenshots, versão/branch, bounded context afetado (identity/work/reading/engagement/sourcing/admin). -->

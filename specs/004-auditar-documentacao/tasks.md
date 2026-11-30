@@ -189,12 +189,12 @@ apontam para os lugares certos.
 
 **Independent Test**: quickstart 6 (links) e 9 (versões e portões) nos docs de entrada.
 
-- [ ] T045 [P] [US3] Varredura de `README.md`: descrição do projeto, versões da stack contra `backend/pom.xml` e `frontend/package.json`, comandos de início, links
-- [ ] T046 [P] [US3] Varredura de `CONTRIBUTING.md`: branch, título e commits, squash, os portões do PR contra `.github/workflows/ci.yml`, `.github/workflows/spec-check.yml` e `scripts/check-spec.sh`, o fluxo do Spec Kit contra os skills em `.claude/skills/`, links
-- [ ] T047 [P] [US3] Varredura de `CLAUDE.md`: cada linha da tabela "Onde está cada coisa" aponta para um arquivo que existe e tem aquele conteúdo; os comandos de verificação funcionam como descritos; a lista de comandos do fluxo do Spec Kit bate com os skills em `.claude/skills/`
-- [ ] T048 [P] [US3] Varredura de `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/bug_report.md` e `.github/ISSUE_TEMPLATE/feature_request.md`: o checklist do PR pede o que o CI e a revisão cobram (regra 9 da constituição), sem item que não existe mais; os templates de issue pedem o que a spec precisa (regra 1)
-- [ ] T049 [US3] Registrar os achados de T045–T048 no `auditoria.md` e corrigir `README.md`, `CONTRIBUTING.md`, `CLAUDE.md` e os templates em `.github/`. Versão no README que diverge da constituição: corrige-se o README. Constituição que diverge do código vai para o mantenedor (FR-006)
-- [ ] T050 [US4] Docs de entrada: formulário de decisão dos `código suspeito` de T049, aplicado no arquivo correspondente. Os 6 docs de entrada em `auditado`. Commit `docs(entrada): alinha README, CONTRIBUTING, CLAUDE.md e templates ao repositório`
+- [X] T045 [P] [US3] Varredura de `README.md`: descrição do projeto, versões da stack contra `backend/pom.xml` e `frontend/package.json`, comandos de início, links
+- [X] T046 [P] [US3] Varredura de `CONTRIBUTING.md`: branch, título e commits, squash, os portões do PR contra `.github/workflows/ci.yml`, `.github/workflows/spec-check.yml` e `scripts/check-spec.sh`, o fluxo do Spec Kit contra os skills em `.claude/skills/`, links
+- [X] T047 [P] [US3] Varredura de `CLAUDE.md`: cada linha da tabela "Onde está cada coisa" aponta para um arquivo que existe e tem aquele conteúdo; os comandos de verificação funcionam como descritos; a lista de comandos do fluxo do Spec Kit bate com os skills em `.claude/skills/`
+- [X] T048 [P] [US3] Varredura de `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/bug_report.md` e `.github/ISSUE_TEMPLATE/feature_request.md`: o checklist do PR pede o que o CI e a revisão cobram (regra 9 da constituição), sem item que não existe mais; os templates de issue pedem o que a spec precisa (regra 1)
+- [X] T049 [US3] Registrar os achados de T045–T048 no `auditoria.md` e corrigir `README.md`, `CONTRIBUTING.md`, `CLAUDE.md` e os templates em `.github/`. Versão no README que diverge da constituição: corrige-se o README. Constituição que diverge do código vai para o mantenedor (FR-006)
+- [X] T050 [US4] Docs de entrada: formulário de decisão dos `código suspeito` de T049, aplicado no arquivo correspondente. Os 6 docs de entrada em `auditado`. Commit `docs(entrada): alinha README, CONTRIBUTING, CLAUDE.md e templates ao repositório`
 
 **Checkpoint**: mostrar a saída de `check-links.py` e `check-ascii.sh` sobre os 13 docs e de
 `git diff --stat origin/dev...HEAD`.
@@ -206,9 +206,9 @@ apontam para os lugares certos.
 **Purpose**: o roteiro do quickstart (passos 1–10), as issues e a revisão. O
 `/speckit-implement` termina aqui.
 
-- [ ] T051 Conferir se a `dev` andou desde a **Base** do `specs/004-auditar-documentacao/auditoria.md` (`git fetch && git log --oneline <base>..origin/dev -- docs README.md CONTRIBUTING.md CLAUDE.md SECURITY.md .github backend/src/main frontend/src scripts`). Se andou, `git rebase origin/dev`, auditar de novo os docs afetados pelas mudanças e atualizar a **Base**
+- [X] T051 Conferir se a `dev` andou desde a **Base** do `specs/004-auditar-documentacao/auditoria.md` (`git fetch && git log --oneline <base>..origin/dev -- docs README.md CONTRIBUTING.md CLAUDE.md SECURITY.md .github backend/src/main frontend/src scripts`). Se andou, `git rebase origin/dev`, auditar de novo os docs afetados pelas mudanças e atualizar a **Base**
 - [ ] T052 Quickstart 1–4: registro completo, nenhum desenho em texto, todo fluxo da §6 com diagrama, todos os blocos Mermaid renderizam. Mostrar a saída de cada comando
-- [ ] T053 Quickstart 5: refazer T005 na base atual e comparar o `\d+` de cada tabela com o `erDiagram` e a §2 da `docs/DATABASE.md`
+- [X] T053 Quickstart 5: refazer T005 na base atual e comparar o `\d+` de cada tabela com o `erDiagram` e a §2 da `docs/DATABASE.md`
 - [ ] T054 Quickstart 8 (SC-006): conferir as portas 5433, 8080 e 5173 com `scripts/dev-env.sh status`. Se outra sessão estiver usando, perguntar ao mantenedor quando rodar. Num worktree limpo da branch, seguir só a `docs/DEVELOPMENT.md` até o app abrir e o login de admin funcionar. Passo faltando ou errado vira divergência e é corrigido em `docs/DEVELOPMENT.md`. Derrubar tudo no fim (`scripts/dev-env.sh down`)
 - [ ] T055 Quickstart 6 e 9: links e versões e portões dos docs de entrada
 - [ ] T056 Quickstart 7 (SC-002, FR-014): sortear 20 afirmações verificáveis dos 13 docs (pelo menos uma por doc de referência) e passar para um subagente Sonnet que não fez varredura nem correção daqueles docs, com o pedido de conferir cada uma no repositório e devolver evidência, e de apontar texto reescrito fora do pt-BR, prolixo ou que repete regra da constituição. Uma falha volta o doc para `em auditoria` e repete o ciclo da Fase 3
