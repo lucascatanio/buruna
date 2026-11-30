@@ -17,8 +17,9 @@ dependência guardada por teste automatizado (`ArchitectureTest`, ArchUnit) — 
 por convenção de code review.
 
 Trabalho longo fica fora das requisições, num **Cloud Run Job** (`buruna-ingest`, ADR-48): o
-mesmo jar do backend, no profile `ingest`, extrai as páginas dos capítulos enviados e baixa os
-capítulos importados do MangaDex. O backend dispara o Job depois do commit; o Cloud Scheduler o
+mesmo jar do backend (na imagem `buruna-ingest`, que traz também o Chromium do
+manga-downloader), no profile `ingest`, extrai as páginas dos capítulos enviados e baixa os
+capítulos importados do MangaDex e dos sites do manga-downloader. O backend dispara o Job depois do commit; o Cloud Scheduler o
 dispara a cada 3 h para o sync das obras acompanhadas (ADR-49). No profile `local`, o mesmo
 trabalho roda na própria requisição.
 
@@ -39,7 +40,9 @@ O frontend é uma SPA React sem Clean Architecture própria: apenas uma camada l
 Dois pacotes adicionais fora desse modelo, por não serem bounded contexts de domínio:
 
 - `shared/` — infraestrutura cross-context: `StorageClient` (GCS/local), `EmailSender`,
-  `Clock` injetável, `GlobalExceptionHandler`, config de segurança, e ainda:
+  `Clock` injetável, `GlobalExceptionHandler`, `shared/security` (`SecurityConfig`,
+  `JwtFilter`, `RateLimitFilter`, `ProxySecretFilter`, `ClientIpResolver`,
+  `PubSubPushAuthenticator`), `shared/messaging` (publicação e push do Pub/Sub), e ainda:
   `shared/media` (extração de páginas de CBZ/CBR/PDF, `ImageInspector`, validação de livro),
   `shared/source` (porta `ExternalSource` e o adaptador do MangaDex; porta `WorkMetadataSource` e
   o adaptador do AniList; `MangaDownloaderClient`, que roda a CLI), `shared/jobs` (disparo do
@@ -65,7 +68,8 @@ Dois pacotes adicionais fora desse modelo, por não serem bounded contexts de do
 
 - **`domain/`** — agregados ricos (invariantes como método, sem setter público), Value
   Objects, exceções de domínio puras (sem `HttpStatus`), domain services só quando a
-  regra não pertence a nenhuma entidade e depende de porta externa (ex.: `QuotaService`,
+  regra não pertence a nenhuma entidade (hoje, só `identity.domain.InactivityPolicy`).
+  Quando a regra depende de repositório, ela fica na `application` (`QuotaService`,
   `SlugAllocator`). Não depende de nada — nem Spring, nem outro contexto.
   Domínio é anotado com JPA na própria classe, sem entidade de domínio separada da
   entidade de persistência — ver [ADR-32](#adr-32).
@@ -134,9 +138,9 @@ convenções:
 
 - `frontend/src/api/` — uma chamada Axios tipada por contexto (`identityApi.ts`,
   `workApi.ts`, `privateWorkApi.ts`, `chapterApi.ts`, `readingApi.ts`, `engagementApi.ts`, `adminApi.ts`,
-  `sourcingApi.ts`, `feedbackApi.ts`).
-- `frontend/src/types/` — contratos TypeScript espelhando os DTOs do backend, um arquivo
-  por contexto.
+  `sourcingApi.ts`, `feedbackApi.ts`), mais `volumeUpload.ts`, o PUT do arquivo direto ao GCS.
+- `frontend/src/types/` — contratos TypeScript espelhando os DTOs do backend, em geral um
+  arquivo por contexto (`chapter.ts` e `common.ts` à parte; o feedback não tem tipos).
 
 ## 6. Fluxos de usuário
 
@@ -282,7 +286,8 @@ BROWSER (ADM)                     BACKEND (sourcing → work)                   
 ```
 
 O sync ([ADR-49](#adr-49)) é o mesmo Job com `--sourcing.sync=true`,
-disparado pelo Cloud Scheduler a cada 3 h: lista todas as obras ativas, compara com o que já
+disparado pelo Cloud Scheduler a cada 3 h: lista as obras ativas do MangaDex (o sync dos sites
+do manga-downloader ainda não existe, ADR-54), compara com o que já
 conhece (versão nova, removida na fonte, páginas trocadas, falha a tentar de novo) e, no
 primeiro sync depois das 8 h, manda o e-mail diário aos ADMs se houver novidade. As ações do ADM
 ficam em `/admin/sourcing/tracked/{id}/...` (verificar agora, pausar, retomar, avisos, grupos,
@@ -328,10 +333,11 @@ Validação de unicidade no promote/aprovação é só contra obras públicas �
 
 Use case público: `identity.application.admin.RunInactivityUseCase`, disparado por
 `admin.web.JobController` (`POST /admin/jobs/inactivity`, autenticado via
-`X-Job-Secret`), chamado diariamente pelo Cloud Scheduler (ADR-42). A política de "quantos
+`X-Job-Secret`), chamado diariamente pelo Cloud Scheduler (ADR-03). A política de "quantos
 dias até aviso/desativação" é domínio puro (`InactivityPolicy`) testável sem framework,
 usando `java.time.Clock` injetável — ver [ADR-36](#adr-36).
-Usuários `ACTIVE` são processados em páginas de 50 via `Pageable`.
+A consulta (`UserRepository.findEligibleForInactivity`) já traz só os usuários `ACTIVE` que
+passaram do limiar de aviso, e o use case percorre essa lista.
 
 Para deletar a coleção privada de um usuário desativado, o `identity` chama o use case
 público `work.application.maintenance.DeletePrivateCollectionForUserUseCase` — exemplo
@@ -359,7 +365,8 @@ própria, no mesmo desenho da inatividade:
    TOTP gravada (`noRollbackFor`).
 2. `DeletePrivateCollectionForUserUseCase` apaga a coleção privada na transação de `work`.
 3. `AccountService.anonymize` apaga refresh tokens e tokens de reset e chama
-   `User.anonymize()`: e-mail e username viram `removido-<id>`, a senha deixa de conferir,
+   `User.anonymize()`: o username vira `removido-<id>` e o e-mail `removido-<id>@buruna.invalid`,
+   a senha deixa de conferir,
    o 2FA é desligado e o status vira `DELETED`.
 4. Os arquivos (volumes privados e avatar) saem do storage depois, best-effort.
 
@@ -395,7 +402,7 @@ projeto todo, vira uma linha aqui (com a spec como origem) ou uma emenda da cons
 | <a id="adr-11"></a>ADR-11 | Títulos alternativos e avisos de conteúdo como JSON em `TEXT`, não `TEXT[]` | Vigente |
 | <a id="adr-12"></a>ADR-12 | Filtro de tags com semântica AND | Vigente |
 | <a id="adr-13"></a>ADR-13 | `GET /works/{slugOrId}` resolve UUID ou slug no mesmo endpoint | Vigente (alias `/mangas` removido depois da v2.0.0) |
-| <a id="adr-14"></a>ADR-14 | `client_max_body_size 600M` e `proxy_request_buffering off` no nginx | Vigente como rede de segurança (upload grande vai direto ao GCS) |
+| <a id="adr-14"></a>ADR-14 | `client_max_body_size 600M` e `proxy_request_buffering off` no nginx | Vigente como rede de segurança (upload grande vai direto ao GCS); hoje o `nginx.conf` tem `client_max_body_size 512M` e não usa `proxy_request_buffering` |
 | <a id="adr-15"></a>ADR-15 | `TagSelector` esconde "Aviso de Conteúdo" na busca via `excludeCategories` | Vigente |
 | <a id="adr-16"></a>ADR-16 | Listagem pública em duas consultas: página de obras, depois tags em lote | Vigente |
 | <a id="adr-17"></a>ADR-17 | Sem `UNIQUE(file_hash)`; duplicata checada só na promoção | Vigente |
