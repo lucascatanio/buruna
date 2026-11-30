@@ -113,10 +113,10 @@ de decisão → doc em `auditado` → commit `docs(<doc>): ...`.
 
 ### Correção e decisões, um doc por vez
 
-- [ ] T015 [US1] ARCHITECTURE: registrar os achados de T008 no `specs/004-auditar-documentacao/auditoria.md` com `D-NN`, corrigir em `docs/ARCHITECTURE.md` os que não são `código suspeito` nem estão dentro de desenho, e marcar o destino de cada um
+- [X] T015 [US1] ARCHITECTURE: registrar os achados de T008 no `specs/004-auditar-documentacao/auditoria.md` com `D-NN`, corrigir em `docs/ARCHITECTURE.md` os que não são `código suspeito` nem estão dentro de desenho, e marcar o destino de cada um
 - [ ] T016 [US4] ARCHITECTURE: formulário de decisão dos `código suspeito` de T015, aplicado em `docs/ARCHITECTURE.md`. Doc em `auditado`. Commit `docs(architecture): alinha o texto ao código`
-- [ ] T017 [US1] DATABASE: registrar os achados de T009 e corrigir `docs/DATABASE.md` §3 e §4. A §1 e a reestruturação da §2 (R2) ficam para T029–T032
-- [ ] T018 [US4] DATABASE: formulário de decisão dos `código suspeito` de T017, aplicado em `docs/DATABASE.md`. Doc em `auditado` só depois de T032. Commit `docs(database): alinha migrations e convenções ao código`
+- [X] T017 [US1] DATABASE: registrar os achados de T009 e corrigir `docs/DATABASE.md` §3 e §4. A §1 e a reestruturação da §2 (R2) ficam para T029–T032
+- [X] T018 [US4] DATABASE: formulário de decisão dos `código suspeito` de T017, aplicado em `docs/DATABASE.md`. Doc em `auditado` só depois de T032. Commit `docs(database): alinha migrations e convenções ao código`
 - [ ] T019 [US1] DEPLOYMENT: registrar os achados de T012 (incluindo a D-01) e corrigir `docs/DEPLOYMENT.md`, fora do desenho da §1. Mandar ao mantenedor, numa única mensagem, a lista de fatos só de produção com o `gcloud ... describe` de cada um. Registrar o que ele confirmar como `confirmado pelo mantenedor` e corrigir o que ele disser que diverge
 - [ ] T020 [US4] DEPLOYMENT: formulário de decisão dos `código suspeito` de T019, aplicado em `docs/DEPLOYMENT.md`. Doc em `auditado` só depois de T043. Commit `docs(deployment): alinha o texto ao código e à produção`
 - [X] T021 [US1] DEVELOPMENT: registrar os achados de T010 e corrigir `docs/DEVELOPMENT.md`. O teste de ponta a ponta (SC-006) fica para T054

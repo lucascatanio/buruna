@@ -92,14 +92,14 @@ e [ADR-18](ARCHITECTURE.md#adr-18).
 | V10    | Tabela reading_list (enum status)                                  |
 | V11    | Tabela ratings (check score 1–5)                                   |
 | V12    | Seed: categorias de tags                                           |
-| V13    | Seed: 54+ tags iniciais                                            |
+| V13    | Seed: 52 tags iniciais                                             |
 | V14    | Adicionou UNIQUE(file_hash) em volumes                             |
 | V15    | Removeu UNIQUE(file_hash) — mangás privados podem ter mesmo hash   |
 | V16    | Adicionou INDEX(volume_id) em reading_history                      |
 | V17    | Adicionou colunas totp_secret e totp_enabled em users              |
 | V18    | Tabela password_reset_tokens (reset de senha)                      |
 | V19    | Adicionou valor `LIVRO` ao enum manga_format                       |
-| V20    | Colunas de submissão/revisão em mangas (submission_status, rejection_reason, submitted_at, reviewed_by, reviewed_at) |
+| V20    | Enum manga_submission_status (PENDING, REJECTED) e colunas de submissão/revisão em mangas (submission_status, rejection_reason, submitted_at, reviewed_by, reviewed_at) |
 | V21    | Colunas totp_last_used_step, totp_failed_attempts, totp_locked_until em users (força bruta e replay de TOTP) |
 | V22    | Apaga refresh_tokens e password_reset_tokens (valores em claro descartados) e encolhe refresh_tokens.token para VARCHAR(64) — os dois passam a guardar SHA-256 hex (ADR-41) |
 | V23    | Coluna total_pages em reading_progress (nula para progressos antigos) e CHECK de página dentro do total |
@@ -124,11 +124,20 @@ e [ADR-18](ARCHITECTURE.md#adr-18).
 
 ## 4. Convenções de schema
 
-- IDs `UUID`.
-- `created_at`/`updated_at` em todas as tabelas de entidade.
-- Soft delete via `deleted_at` onde aplicável (ex.: `tags`).
-- Enums do domínio armazenados como `ENUM` nativo do Postgres (não string livre).
-- Migrations nomeadas `V{n}__{descricao}.sql`, nunca editadas após aplicadas em
-  qualquer ambiente — mudança de schema é sempre uma nova migration.
+As regras de schema (IDs, timestamps, soft delete, nome e imutabilidade das migrations)
+estão na [constituição, padrões técnicos](../.specify/memory/constitution.md#padrões-técnicos).
+Como o schema está hoje:
+
+- IDs `UUID` com default `gen_random_uuid()`. As tabelas de junção (`work_tags`,
+  `chapter_pages`, `tracked_work_languages`, `tracked_work_ignored_groups`) e
+  `source_leases` usam chave natural.
+- `created_at` e `updated_at` nos agregados que mudam: `users`, `works`, `chapters`,
+  `tracked_works` e `source_chapters`. As tabelas mais antigas têm só uma das duas:
+  `tags`, `tag_categories`, `ratings`, `volumes`, `refresh_tokens` e
+  `password_reset_tokens` só `created_at`; `reading_list` e `reading_progress` só
+  `updated_at`; `reading_history` só `read_at`.
+- Soft delete só em `tags` (`deleted_at`). Conta removida pelo dono não é apagada: é
+  anonimizada e fica com `UserStatus.DELETED`.
+- Enums do domínio guardados como `ENUM` nativo do Postgres, não como string livre.
 - `alternative_titles` e `content_warnings` em `works` são `TEXT` com JSON serializado,
   não `TEXT[]` nativo — ver [ADR-11](ARCHITECTURE.md#adr-11).
