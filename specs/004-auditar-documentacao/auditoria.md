@@ -11,7 +11,7 @@
 | `docs/DEVELOPMENT.md` | auditado | D-24 a D-29 |
 | `docs/TESTING.md` | auditado | D-30, D-31, D-32, D-33 |
 | `docs/DEPLOYMENT.md` | auditado | D-01 a D-15, D-66 |
-| `SECURITY.md` | em auditoria (falta o diagrama) |  |
+| `SECURITY.md` | auditado | D-34 a D-43 |
 | `docs/glossario-dominio.md` | auditado | D-44 a D-55 |
 | `README.md` | pendente | |
 | `CONTRIBUTING.md` | pendente | |
@@ -60,7 +60,7 @@
 | D-34 | `SECURITY.md` Rate limiting | 4 rotas | `RateLimitFilter.java:43`: também `POST /feedback` (`RATE_LIMIT_FEEDBACK_PER_HOUR`, 3/h) | doc desatualizado | doc corrigido |
 | D-35 | `SECURITY.md` hCaptcha | "Em desenvolvimento, sem `HCAPTCHA_SECRET` … é pulada" | `CaptchaService.java:30-39`: só no profile `local`; fora dele falha no startup | doc desatualizado | doc corrigido |
 | D-36 | `SECURITY.md` EPUB, l.140 | "`blob:` só em `frame-src`, `style-src` e `font-src`" | `frontend/nginx.conf:13`: também em `img-src` e `worker-src`; `script-src` sem `blob:` | doc desatualizado | doc corrigido |
-| D-37 | `SECURITY.md` ciclo (desenho) | refresh invalidado "no logout OU ao ser usado" | `TokenService.java:79`: login novo apaga os anteriores (sessão única); `AccountService.java:156,274`: reset e deleção apagam todos | doc desatualizado | a corrigir (T044) |
+| D-37 | `SECURITY.md` ciclo (desenho) | refresh invalidado "no logout OU ao ser usado" | `TokenService.java:79`: login novo apaga os anteriores (sessão única); `AccountService.java:156,274`: reset e deleção apagam todos | doc desatualizado | doc corrigido |
 | D-38 | `SECURITY.md` RBAC, l.97 | `DELETED` "bloqueado no login" | `AuthenticationService.java:60-69` trata só PENDING/INACTIVE; `DELETED` cai em 401 porque `anonymize()` grava hash `!` | doc desatualizado | doc corrigido |
 | D-39 | `SECURITY.md` Job, l.147-148 | backend e Scheduler disparam o Job "com a conta `buruna-backend@`" | `docs/DEPLOYMENT.md:337,347,374`: `<SA_SCHEDULER>` e `<SA_BACKEND>` | doc desatualizado | confirmado (gcloud): Scheduler e backend usam `buruna-backend@`; SECURITY certa, sem mudança |
 | D-40 | `SECURITY.md` Arquivos (GCS) | "capa privada: 1h" | toda capa usa 1 h (`WorkResponseMapper.java:19`, `ReadingListService.java:25`) | doc desatualizado | doc corrigido |
@@ -108,6 +108,7 @@
 | `docs/ARCHITECTURE.md` §6.6.1 | `sequenceDiagram` | novo | `dryRun` e trava |
 | `docs/ARCHITECTURE.md` §6.7 | `sequenceDiagram` | novo | 403 na falha, 204 no sucesso |
 | `docs/DEPLOYMENT.md` §1 | `flowchart` | desenho da visão geral (74 linhas) | D-01 a D-08 corrigidas; Job, os três Schedulers, Artifact Registry e as fontes externas entram; regiões, caminhos, prazos, horários e segredos vão para a lista abaixo do diagrama (FR-012); fatos de produção conferidos com `gcloud` |
+| `SECURITY.md` ciclo do JWT | `sequenceDiagram` | árvore de atributos em texto | login com e sem 2FA, refresh e logout no diagrama; atributos dos tokens na lista abaixo (FR-012); D-37 corrigida; a âncora usada pela ARCHITECTURE §6.2 continua válida |
 
 ## Decisões do mantenedor
 

@@ -124,7 +124,7 @@ de decisão → doc em `auditado` → commit `docs(<doc>): ...`.
 - [X] T023 [US1] TESTING: registrar os achados de T011 e corrigir `docs/TESTING.md`
 - [X] T024 [US4] TESTING: formulário de decisão dos `código suspeito` de T023 (por exemplo teste fora do padrão do princípio V), aplicado em `docs/TESTING.md`. Doc em `auditado`. Commit `docs(testing): alinha a pirâmide aos testes que existem`
 - [X] T025 [US1] SECURITY: registrar os achados de T013 e corrigir `SECURITY.md`, fora do desenho do ciclo do JWT
-- [ ] T026 [US4] SECURITY: formulário de decisão dos `código suspeito` de T025, aplicado em `SECURITY.md`. Doc em `auditado` só depois de T044. Commit `docs(security): alinha o texto ao código`
+- [X] T026 [US4] SECURITY: formulário de decisão dos `código suspeito` de T025, aplicado em `SECURITY.md`. Doc em `auditado` só depois de T044. Commit `docs(security): alinha o texto ao código`
 - [X] T027 [US1] Glossário: registrar os achados de T014 e corrigir `docs/glossario-dominio.md`
 - [X] T028 [US4] Glossário: formulário de decisão dos `código suspeito` de T027, aplicado em `docs/glossario-dominio.md`. Doc em `auditado`. Commit `docs(glossario): alinha termos ao código`
 
@@ -174,7 +174,7 @@ tabela "Diagramas" do `auditoria.md` e passa no `check-mermaid.sh` antes de segu
 ### DEPLOYMENT e SECURITY
 
 - [X] T043 [P] [US2] DEPLOYMENT §1 (depois de T020): trocar o desenho de `docs/DEPLOYMENT.md` por um `flowchart` com `subgraph` para o navegador, o Cloud Run (`buruna-frontend`, `buruna-backend` e o Job `buruna-ingest`), a VM com o PostgreSQL, o GCS, o Pub/Sub, o Secret Manager e o Cloud Scheduler, com o que cada aresta leva (HTTPS, VPC egress, URL assinada) e as correções de T019. O que estava no desenho e não cabe nas caixas (regiões, prazos das URLs assinadas, caminhos de objeto) vai para uma lista logo abaixo. Rodar `check-mermaid.sh`, fechar as divergências do desenho, DEPLOYMENT em `auditado`. Commit `docs(deployment): infraestrutura em Mermaid`
-- [ ] T044 [P] [US2] SECURITY, ciclo de vida do JWT + refresh (depois de T026): trocar o desenho de `SECURITY.md` por um `sequenceDiagram` com o login (com e sem 2FA), o uso do access token, o refresh com rotação, o logout e o reset de senha, com as correções de T025. Conferir que a âncora para a qual a ARCHITECTURE §6.2 aponta continua válida. Rodar `check-mermaid.sh`, SECURITY em `auditado`. Commit `docs(security): ciclo do JWT em Mermaid`
+- [X] T044 [P] [US2] SECURITY, ciclo de vida do JWT + refresh (depois de T026): trocar o desenho de `SECURITY.md` por um `sequenceDiagram` com o login (com e sem 2FA), o uso do access token, o refresh com rotação, o logout e o reset de senha, com as correções de T025. Conferir que a âncora para a qual a ARCHITECTURE §6.2 aponta continua válida. Rodar `check-mermaid.sh`, SECURITY em `auditado`. Commit `docs(security): ciclo do JWT em Mermaid`
 
 **Checkpoint**: mostrar a saída de `check-ascii.sh` (nenhum desenho em texto nos docs de
 referência), de `check-mermaid.sh` (todos renderizam), de `check-links.py` e de

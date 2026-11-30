@@ -9,43 +9,46 @@ Responderemos e coordenaremos a correção antes de qualquer divulgação públi
 
 ## Ciclo de vida do JWT + Refresh Token
 
+```mermaid
+sequenceDiagram
+    participant F as Frontend
+    participant API as Backend (/api/auth)
+    participant DB as refresh_tokens
+    F->>API: POST /auth/login { email, password }
+    alt sem 2FA
+        API->>DB: apaga os refresh tokens do usuário e grava o novo (SHA-256)
+        API-->>F: accessToken no corpo, cookie buruna_refresh
+    else com 2FA
+        API-->>F: { requires2FA: true, tempToken }
+        F->>API: POST /auth/2fa/authenticate { tempToken, totpCode }
+        API->>API: valida o tempToken e o código TOTP (força bruta e replay barrados no User)
+        API->>DB: apaga os refresh tokens do usuário e grava o novo
+        API-->>F: accessToken no corpo, cookie buruna_refresh
+    end
+    F->>API: demais chamadas com Authorization: Bearer accessToken
+    F->>API: POST /auth/refresh, sem corpo (o token vem do cookie)
+    API->>DB: busca pelo hash, confere expires_at e se o usuário está ACTIVE
+    API->>DB: apaga o token usado e grava um novo
+    API-->>F: { accessToken, expiresIn } e o cookie regravado
+    Note over F,API: sem cookie, ou com token desconhecido ou vencido, o refresh responde 401
+    F->>API: POST /auth/logout
+    API->>DB: apaga o token do cookie, se houver
+    API-->>F: cookie zerado (Max-Age=0), idempotente
 ```
-Login (sem 2FA)
-  ├── accessToken  (JWT, assinado com JWT_SECRET, claim typ=access)
-  │   expira em:  JWT_EXPIRATION segundos (padrão: 3600 = 1h)
-  │   contém:     userId, role
-  │   usado em:   Authorization: Bearer <token> (só em memória no frontend)
-  │
-  └── refreshToken (aleatório, 256 bits)
-      expira em:  REFRESH_TOKEN_EXPIRATION segundos (padrão: 604800 = 7 dias)
-      viaja em:   cookie httpOnly buruna_refresh (HttpOnly; Secure; SameSite=Strict;
-                  Path=/api/auth) — nunca no corpo JSON, nunca visível ao JavaScript
-      armazenado: tabela refresh_tokens (SHA-256 hex do token + user_id + expires_at —
-                  o banco nunca vê o valor em claro)
-      usado em:   POST /auth/refresh (lido via cookie) para obter novo accessToken
-      invalidado: no logout OU ao ser usado (rotação de token)
 
-Login (com 2FA)
-  POST /auth/login { email, password }
-  → se totpEnabled == true: retorna { requires2FA: true, tempToken }
-    tempToken: JWT com claim "purpose":"2fa" (sem "typ":"access" — não serve como
-    Bearer de nenhum outro endpoint), expira em 5 min
-  → POST /auth/2fa/authenticate { tempToken, totpCode }
-  → valida tempToken + código TOTP (força bruta e replay bloqueados no agregado User)
-  → retorna accessToken no corpo e grava o cookie buruna_refresh, como no login sem 2FA
-
-Refresh (com rotação)
-  POST /auth/refresh (sem corpo; refreshToken vem do cookie buruna_refresh)
-  → backend hasheia o valor do cookie e busca no banco, valida expires_at
-  → deleta token antigo, gera e persiste um novo (hash)
-  → retorna { accessToken, expiresIn } no corpo e regrava o cookie com o novo valor
-  → sem cookie: 401
-
-Logout
-  POST /auth/logout (sem corpo; refreshToken vem do cookie, se presente)
-  → backend deleta o token do banco (se o cookie existir)
-  → resposta zera o cookie (Max-Age=0) — idempotente mesmo sem cookie
-```
+- **accessToken:** JWT assinado com `JWT_SECRET`, claim `typ=access`, com `userId` e `role`.
+  Expira em `JWT_EXPIRATION` segundos (padrão 3600, 1 h). Vai em
+  `Authorization: Bearer <token>` e fica só em memória no frontend.
+- **refreshToken:** 256 bits aleatórios. Expira em `REFRESH_TOKEN_EXPIRATION` segundos
+  (padrão 604800, 7 dias). Viaja só no cookie `buruna_refresh` (`HttpOnly; Secure;
+  SameSite=Strict; Path=/api/auth`), nunca no corpo JSON nem visível ao JavaScript. A tabela
+  `refresh_tokens` guarda o SHA-256 hex do token, o `user_id` e o `expires_at`: o banco nunca
+  vê o valor em claro.
+- **tempToken (2FA):** JWT com a claim `"purpose":"2fa"` e sem `"typ":"access"`, então não
+  serve de Bearer em nenhum endpoint. Expira em 5 min.
+- **Quando um refresh token deixa de valer:** ao ser usado (rotação), no logout, quando o
+  usuário entra de novo (login novo apaga os anteriores: uma sessão por usuário), e quando a
+  senha é redefinida ou a conta é apagada (todos os do usuário).
 
 Cada chamada a `/auth/refresh` invalida o token usado e emite um novo — se um refresh
 token vazar, a janela de exploração cai de 7 dias para um único ciclo. Detalhe e
