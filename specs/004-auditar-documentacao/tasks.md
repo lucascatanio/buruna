@@ -119,8 +119,8 @@ de decisão → doc em `auditado` → commit `docs(<doc>): ...`.
 - [ ] T018 [US4] DATABASE: formulário de decisão dos `código suspeito` de T017, aplicado em `docs/DATABASE.md`. Doc em `auditado` só depois de T032. Commit `docs(database): alinha migrations e convenções ao código`
 - [ ] T019 [US1] DEPLOYMENT: registrar os achados de T012 (incluindo a D-01) e corrigir `docs/DEPLOYMENT.md`, fora do desenho da §1. Mandar ao mantenedor, numa única mensagem, a lista de fatos só de produção com o `gcloud ... describe` de cada um. Registrar o que ele confirmar como `confirmado pelo mantenedor` e corrigir o que ele disser que diverge
 - [ ] T020 [US4] DEPLOYMENT: formulário de decisão dos `código suspeito` de T019, aplicado em `docs/DEPLOYMENT.md`. Doc em `auditado` só depois de T043. Commit `docs(deployment): alinha o texto ao código e à produção`
-- [ ] T021 [US1] DEVELOPMENT: registrar os achados de T010 e corrigir `docs/DEVELOPMENT.md`. O teste de ponta a ponta (SC-006) fica para T054
-- [ ] T022 [US4] DEVELOPMENT: formulário de decisão dos `código suspeito` de T021, aplicado em `docs/DEVELOPMENT.md`. Doc em `auditado`. Commit `docs(development): alinha setup e variáveis ao código`
+- [X] T021 [US1] DEVELOPMENT: registrar os achados de T010 e corrigir `docs/DEVELOPMENT.md`. O teste de ponta a ponta (SC-006) fica para T054
+- [X] T022 [US4] DEVELOPMENT: formulário de decisão dos `código suspeito` de T021, aplicado em `docs/DEVELOPMENT.md`. Doc em `auditado`. Commit `docs(development): alinha setup e variáveis ao código`
 - [X] T023 [US1] TESTING: registrar os achados de T011 e corrigir `docs/TESTING.md`
 - [X] T024 [US4] TESTING: formulário de decisão dos `código suspeito` de T023 (por exemplo teste fora do padrão do princípio V), aplicado em `docs/TESTING.md`. Doc em `auditado`. Commit `docs(testing): alinha a pirâmide aos testes que existem`
 - [ ] T025 [US1] SECURITY: registrar os achados de T013 e corrigir `SECURITY.md`, fora do desenho do ciclo do JWT

@@ -8,7 +8,7 @@
 |---|---|---|
 | `docs/ARCHITECTURE.md` | pendente | |
 | `docs/DATABASE.md` | pendente | |
-| `docs/DEVELOPMENT.md` | pendente | |
+| `docs/DEVELOPMENT.md` | auditado | D-24 a D-29 |
 | `docs/TESTING.md` | auditado | D-30, D-31, D-32, D-33 |
 | `docs/DEPLOYMENT.md` | pendente | D-01 |
 | `SECURITY.md` | pendente | |
@@ -47,10 +47,10 @@
 | D-21 | `docs/DATABASE.md` §4 | "`created_at`/`updated_at` em todas as tabelas de entidade" (constituição, padrões técnicos) | `schema.txt`: sem `updated_at` em tags, tag_categories, ratings, volumes, refresh_tokens, password_reset_tokens; sem `created_at` em reading_list, reading_progress | código suspeito | decisão: doc segue o código; issue para as colunas que fazem falta |
 | D-22 | `docs/DATABASE.md` §2 | password_reset_tokens: "UNIQUE(token), INDEX(user_id), INDEX(token)" | `idx_password_reset_tokens_token` duplica o índice de `password_reset_tokens_token_key` (V18) | código suspeito | decisão (b): issue de migration |
 | D-23 | `docs/DATABASE.md` §4 | IDs UUID, timestamps, soft delete, nome de migration | repete os padrões técnicos da constituição | regra repetida | a corrigir |
-| D-24 | `docs/DEVELOPMENT.md` Notas, l.136-137 | "sem `RESEND_API_KEY`, `ResendEmailSender` só loga `[EMAIL SKIP]`" | `ResendEmailSender.java:54-57`: skip só com a chave vazia; o `.env.example:21` traz `SUA_API_KEY_DO_RESEND` e o reset dá 500 | doc desatualizado | a corrigir; código na #169 |
-| D-25 | `docs/DEVELOPMENT.md` l.102-104 | "Lê o `.env` da raiz (`DB_NAME`…)" | `scripts/dev-env.sh:31-34`: `set -a` exporta o `.env` inteiro para o backend | doc desatualizado | a corrigir |
-| D-26 | `docs/DEVELOPMENT.md` l.72 | "exige `app.storage.local.path` e `app.storage.local.base-url`" | `LocalStorageConfig.java:19-20`: `base-url` tem default `http://localhost` | doc desatualizado | a corrigir |
-| D-27 | `docs/DEVELOPMENT.md` l.50-60 | lista de opcionais | faltam `RATE_LIMIT_DELETE_ACCOUNT_PER_HOUR`, `APP_PROXY_SECRET`, `APP_INGEST_*`, `APP_SOURCING_*` (`application.yml`) | doc desatualizado | a corrigir |
+| D-24 | `docs/DEVELOPMENT.md` Notas, l.136-137 | "sem `RESEND_API_KEY`, `ResendEmailSender` só loga `[EMAIL SKIP]`" | `ResendEmailSender.java:54-57`: skip só com a chave vazia; o `.env.example:21` traz `SUA_API_KEY_DO_RESEND` e o reset dá 500 | doc desatualizado | doc corrigido; código na #169 |
+| D-25 | `docs/DEVELOPMENT.md` l.102-104 | "Lê o `.env` da raiz (`DB_NAME`…)" | `scripts/dev-env.sh:31-34`: `set -a` exporta o `.env` inteiro para o backend | doc desatualizado | doc corrigido |
+| D-26 | `docs/DEVELOPMENT.md` l.72 | "exige `app.storage.local.path` e `app.storage.local.base-url`" | `LocalStorageConfig.java:19-20`: `base-url` tem default `http://localhost` | doc desatualizado | doc corrigido |
+| D-27 | `docs/DEVELOPMENT.md` l.50-60 | lista de opcionais | faltam `RATE_LIMIT_DELETE_ACCOUNT_PER_HOUR`, `APP_PROXY_SECRET`, `APP_INGEST_*`, `APP_SOURCING_*` (`application.yml`) | doc desatualizado | doc corrigido |
 | D-28 | `docs/DEVELOPMENT.md` (profiles) | só `local` e `ingest` | `application-dev.yml` (show-sql) sem uso em script, compose, CI ou Dockerfile | código suspeito | decisão: issue para remover o arquivo |
 | D-29 | `docs/DEVELOPMENT.md` l.54-57 | `SWAGGER_ENABLED`, `APP_TRUSTED_PROXY_HOPS` definíveis | `.env.example:38,44` traz as duas, mas `docker-compose.yml` não as repassa ao backend | código suspeito | decisão (b): issue para o compose |
 | D-30 | `docs/TESTING.md` Pirâmide, l.12-13 | camadas `@DataJpaTest` e `@WebMvcTest` (constituição, princípio V) | `grep -rl '@DataJpaTest\|@WebMvcTest' backend/src/test/java` → 0; web e persistência testadas em 15 `@SpringBootTest` (12 com MockMvc) | código suspeito | decisão: TESTING segue o código; issue de emenda (regra por resultado) e issue retroativa; doc corrigido |
