@@ -6,12 +6,12 @@
 
 | Doc | Estado | Divergências |
 |---|---|---|
-| `docs/ARCHITECTURE.md` | pendente | |
-| `docs/DATABASE.md` | pendente | |
+| `docs/ARCHITECTURE.md` | em auditoria (falta o diagrama) |  |
+| `docs/DATABASE.md` | auditado | D-16 a D-23 |
 | `docs/DEVELOPMENT.md` | auditado | D-24 a D-29 |
 | `docs/TESTING.md` | auditado | D-30, D-31, D-32, D-33 |
-| `docs/DEPLOYMENT.md` | pendente | D-01 |
-| `SECURITY.md` | pendente | |
+| `docs/DEPLOYMENT.md` | em auditoria (falta o diagrama) | D-01 |
+| `SECURITY.md` | em auditoria (falta o diagrama) |  |
 | `docs/glossario-dominio.md` | auditado | D-44 a D-55 |
 | `README.md` | pendente | |
 | `CONTRIBUTING.md` | pendente | |
@@ -39,11 +39,11 @@
 | D-13 | `docs/DEPLOYMENT.md` §4 | `gcs-cors.json` com `http://localhost` e `http://192.168.100.192` | essas origens estão em `gcs-cors-dev.json`; `gcs-cors.json` só tem as duas de produção | doc desatualizado | doc corrigido |
 | D-14 | `docs/DEPLOYMENT.md` §5 | `docker build` sem argumentos | `deploy.yml:37,43,85-88`: `--target service`/`ingest`, imagem `buruna-ingest`, `jobs update`, `--build-arg VITE_HCAPTCHA_SITE_KEY` | doc desatualizado | doc corrigido |
 | D-15 | `docs/DEPLOYMENT.md` §8 | "Dependabot só cobre a imagem Docker do backend" | `.github/dependabot.yml`: `allow: elboletaire/manga-downloader` (só ela) | doc desatualizado | doc corrigido |
-| D-16 | `docs/DATABASE.md` §2 | "Por que só 7 índices manuais" | `schema.txt`: 17 índices btree fora de PK e UNIQUE | doc desatualizado | a corrigir |
-| D-17 | `docs/DATABASE.md` §2 | "CHECK(current_page <= total_pages)" | `chk_reading_progress_total_pages CHECK (total_pages IS NULL OR total_pages >= 1 AND current_page <= total_pages)` | doc desatualizado | a corrigir |
+| D-16 | `docs/DATABASE.md` §2 | "Por que só 7 índices manuais" | `schema.txt`: 17 índices btree fora de PK e UNIQUE | doc desatualizado | doc corrigido |
+| D-17 | `docs/DATABASE.md` §2 | "CHECK(current_page <= total_pages)" | `chk_reading_progress_total_pages CHECK (total_pages IS NULL OR total_pages >= 1 AND current_page <= total_pages)` | doc desatualizado | doc corrigido |
 | D-18 | `docs/DATABASE.md` §3 | V13 "54+ tags iniciais" | `grep -c 'INSERT INTO tags' V13__seed_tags.sql` → 52 | doc desatualizado | doc corrigido |
 | D-19 | `docs/DATABASE.md` §3 | V20 só lista colunas | `V20__*.sql` também cria o enum `manga_submission_status` | doc desatualizado | doc corrigido |
-| D-20 | `docs/DATABASE.md` §1 (desenho) | ChapterPage sem `size_bytes`; só `chapter_id` em SourceChapter; sem FKs `*_by` | `schema.txt`: `chapter_pages.size_bytes`, `source_chapters.replaces_chapter_id`, `uploaded_by`, `created_by`, `reviewed_by` → `users` | doc desatualizado | a corrigir (T032) |
+| D-20 | `docs/DATABASE.md` §1 (desenho) | ChapterPage sem `size_bytes`; só `chapter_id` em SourceChapter; sem FKs `*_by` | `schema.txt`: `chapter_pages.size_bytes`, `source_chapters.replaces_chapter_id`, `uploaded_by`, `created_by`, `reviewed_by` → `users` | doc desatualizado | doc corrigido |
 | D-21 | `docs/DATABASE.md` §4 | "`created_at`/`updated_at` em todas as tabelas de entidade" (constituição, padrões técnicos) | `schema.txt`: sem `updated_at` em tags, tag_categories, ratings, volumes, refresh_tokens, password_reset_tokens; sem `created_at` em reading_list, reading_progress | código suspeito | decisão: doc segue o código; issue para as colunas que fazem falta; doc corrigido |
 | D-22 | `docs/DATABASE.md` §2 | password_reset_tokens: "UNIQUE(token), INDEX(user_id), INDEX(token)" | `idx_password_reset_tokens_token` duplica o índice de `password_reset_tokens_token_key` (V18) | código suspeito | decisão (b): issue de migration |
 | D-23 | `docs/DATABASE.md` §4 | IDs UUID, timestamps, soft delete, nome de migration | repete os padrões técnicos da constituição | regra repetida | doc corrigido |
@@ -95,6 +95,7 @@
 
 | Doc e seção | Tipo | Substitui | Conferido |
 |---|---|---|---|
+| `docs/DATABASE.md` §1 | `erDiagram` | desenho de entidades em texto | gerado do `\d+` das 19 tabelas; FR-012 conferido (anotações do desenho viraram a lista abaixo do diagrama) |
 
 ## Decisões do mantenedor
 
