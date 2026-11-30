@@ -94,7 +94,9 @@ dispositivo exige intervenção manual de um admin. Decisão: [ADR-30](docs/ARCH
 | Alterar role/status/cota de usuários     | ❌        | ❌     | ❌           | ✅    |
 | Enviar feedback (`POST /feedback`)       | ❌        | ✅     | ✅           | ✅    |
 
-Usuários com status `PENDING`, `INACTIVE` ou `DELETED` são bloqueados no login. RBAC é aplicado
+Usuários `PENDING` ou `INACTIVE` são recusados no login com a mensagem do status. Conta
+`DELETED` cai no erro de credencial: a anonimização troca o hash da senha por um valor que
+nunca confere. RBAC é aplicado
 na borda (`@PreAuthorize` no controller); ownership (posse de um recurso) é uma regra
 de `application`, verificada por `actorId` — nunca no domínio de outro contexto. Ver
 [ADR-35](docs/ARCHITECTURE.md#adr-35).
@@ -110,6 +112,7 @@ de `application`, verificada por `actorId` — nunca no domínio de outro contex
 | POST /auth/login             | 10 req/hora    | RATE_LIMIT_LOGIN_PER_HOUR             |
 | POST /auth/password/forgot   | 3 req/hora     | RATE_LIMIT_FORGOT_PASSWORD_PER_HOUR   |
 | DELETE /auth/account         | 5 req/hora     | RATE_LIMIT_DELETE_ACCOUNT_PER_HOUR    |
+| POST /feedback               | 3 req/hora     | RATE_LIMIT_FEEDBACK_PER_HOUR          |
 
 Retorna `429 Too Many Requests` quando o limite é excedido. Entradas expiradas são
 limpas pelo próprio filtro, dentro de uma requisição, no máximo uma vez por hora.
@@ -117,14 +120,16 @@ limpas pelo próprio filtro, dentro de uma requisição, no máximo uma vez por 
 ## hCaptcha
 
 `POST /auth/register` exige um token `captchaToken` validado contra
-`https://api.hcaptcha.com/siteverify`. Em desenvolvimento, sem `HCAPTCHA_SECRET`
-configurado, a validação é pulada automaticamente (`CaptchaService`). Rate limit +
+`https://api.hcaptcha.com/siteverify`. Sem `HCAPTCHA_SECRET`, a validação é pulada só no
+profile `local`; fora dele, o `CaptchaService` impede o backend de subir. O login não tem
+captcha. Rate limit +
 hCaptcha combinados: [ADR-10](docs/ARCHITECTURE.md#adr-10).
 
 ## Arquivos (GCS)
 
-Bucket privado; acesso só via URLs assinadas V4 de expiração curta (leitura de PDF:
-30 min; capa privada: 1h; upload PUT: 15 min). Detalhe completo em
+Bucket privado; acesso só via URLs assinadas V4 de expiração curta (PDF de volume:
+30 min; capa: 1 h; páginas de capítulo: janela de 1 h; upload PUT: 15 min). Detalhe completo
+em
 [DEPLOYMENT.md](docs/DEPLOYMENT.md#3-urls-assinadas-do-gcs-v4).
 
 ## Arquivos enviados e fontes externas
@@ -134,10 +139,15 @@ Bucket privado; acesso só via URLs assinadas V4 de expiração curta (leitura d
   extração tem teto de páginas, de tamanho total e por página (`APP_INGEST_MAX_*`, contra zip
   bomb), recusa caminho com `..` e link simbólico (path traversal) e confere o tipo da imagem
   pelos bytes, não pela extensão. O XML do EPUB é lido sem DTD nem entidade externa (XXE).
+- **Upload de volume (PDF, legado):** também vai direto ao GCS por URL assinada presa à obra
+  (`pending/volumes/{workId}/...`), mas o finalize só confere o MD5 e o tamanho guardados
+  pelo GCS. O PDF do volume não passa pela checagem de magic bytes do capítulo; o leitor o
+  abre no pdf.js. O volume sai com a migração para capítulos (#127).
 - **EPUB no leitor (ADR-51):** o livro abre num iframe `blob:` que herda o CSP da página, sem
   `'unsafe-inline'` nem `blob:` em `script-src`, então script do livro não roda. Antes da carga,
   o XHTML/SVG perde `script`, `iframe`, `object`, `form`, atributos `on*` e URLs `javascript:`.
-  O CSP do nginx libera `blob:` só em `frame-src`, `style-src` e `font-src`. Quem mexer no CSP
+  No CSP do nginx, `blob:` aparece em `frame-src`, `style-src` e `font-src` (para o livro),
+  também em `img-src` e `worker-src`, e nunca em `script-src`. Quem mexer no CSP
   precisa ler o ADR-51.
 - **MangaDex:** a URL das imagens vem da resposta da fonte, e o Job roda dentro da
   VPC. O adaptador só baixa de `https` com nome de host público (sem IP literal, `localhost`,
@@ -146,6 +156,19 @@ Bucket privado; acesso só via URLs assinadas V4 de expiração curta (leitura d
   (`/admin/sourcing/cover`, só ADMIN) só aceita `https://uploads.mangadex.org/covers/`.
 - **Disparo do Job:** o backend e o Cloud Scheduler disparam o Job com a conta
   `buruna-backend@`, que tem só `roles/run.jobsExecutorWithOverrides` no Job.
+
+## Rotas sem JWT
+
+Três entradas aceitam requisição sem token de usuário, cada uma com a sua própria checagem:
+
+- **Tráfego do frontend:** o nginx manda o header `X-Proxy-Secret`, e o `ProxySecretFilter`
+  recusa com 403, antes do rate limit, o que chega ao backend sem ele. Isso impede que alguém
+  fale direto com a URL do Cloud Run e forje o `X-Forwarded-For` (ADR-43). Detalhe em
+  [DEPLOYMENT.md §7](docs/DEPLOYMENT.md#7-pré-requisitos-de-infraestrutura).
+- **`/admin/jobs/**`:** chamado pelo Cloud Scheduler com o header `X-Job-Secret`, comparado
+  em tempo constante (`MessageDigest.isEqual`) com o `APP_JOBS_SECRET`.
+- **`/internal/pubsub/**`:** push do Pub/Sub, autenticado pelo token OIDC da conta de serviço
+  do push (`PubSubPushAuthenticator`, ADR-42).
 
 ## Exceções de domínio
 

@@ -123,7 +123,7 @@ de decisão → doc em `auditado` → commit `docs(<doc>): ...`.
 - [X] T022 [US4] DEVELOPMENT: formulário de decisão dos `código suspeito` de T021, aplicado em `docs/DEVELOPMENT.md`. Doc em `auditado`. Commit `docs(development): alinha setup e variáveis ao código`
 - [X] T023 [US1] TESTING: registrar os achados de T011 e corrigir `docs/TESTING.md`
 - [X] T024 [US4] TESTING: formulário de decisão dos `código suspeito` de T023 (por exemplo teste fora do padrão do princípio V), aplicado em `docs/TESTING.md`. Doc em `auditado`. Commit `docs(testing): alinha a pirâmide aos testes que existem`
-- [ ] T025 [US1] SECURITY: registrar os achados de T013 e corrigir `SECURITY.md`, fora do desenho do ciclo do JWT
+- [X] T025 [US1] SECURITY: registrar os achados de T013 e corrigir `SECURITY.md`, fora do desenho do ciclo do JWT
 - [ ] T026 [US4] SECURITY: formulário de decisão dos `código suspeito` de T025, aplicado em `SECURITY.md`. Doc em `auditado` só depois de T044. Commit `docs(security): alinha o texto ao código`
 - [X] T027 [US1] Glossário: registrar os achados de T014 e corrigir `docs/glossario-dominio.md`
 - [X] T028 [US4] Glossário: formulário de decisão dos `código suspeito` de T027, aplicado em `docs/glossario-dominio.md`. Doc em `auditado`. Commit `docs(glossario): alinha termos ao código`
