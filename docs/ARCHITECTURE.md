@@ -83,7 +83,7 @@ flowchart LR
 
 Regra completa de camadas e proporcionalidade (contextos quase-CRUD podem ter um único
 application service): [ADR-31](#adr-31).
-Fronteiras de agregado (`Work` raiz com `Volume`, um agregado por caso público/privado):
+Fronteiras de agregado (`Work` raiz com `Volume`; um só agregado cobre obra pública e privada, pelo `isPublic`):
 [ADR-34](#adr-34).
 
 ### Cross-context

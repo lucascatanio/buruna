@@ -6,9 +6,9 @@
 
 | Doc | Estado | Divergências |
 |---|---|---|
-| `docs/ARCHITECTURE.md` | auditado | D-53 (§6.5), D-56 a D-65 |
+| `docs/ARCHITECTURE.md` | auditado | D-53 (§6.5), D-56 a D-65, D-73 |
 | `docs/DATABASE.md` | auditado | D-16 a D-23 |
-| `docs/DEVELOPMENT.md` | auditado | D-24 a D-29 |
+| `docs/DEVELOPMENT.md` | auditado | D-24 a D-29, D-72, D-74 |
 | `docs/TESTING.md` | auditado | D-30, D-31, D-32, D-33 |
 | `docs/DEPLOYMENT.md` | auditado | D-01 a D-15, D-66 |
 | `SECURITY.md` | auditado | D-34 a D-43 |
@@ -18,6 +18,9 @@
 | `CLAUDE.md` | auditado | nenhuma |
 | `.github/pull_request_template.md` | auditado | nenhuma |
 | `.github/ISSUE_TEMPLATE/bug_report.md` | auditado | D-71 |
+| D-72 | `docs/DEVELOPMENT.md` Subir o Postgres | "As credenciais … vêm do `.env` na raiz" (sem dizer como criá-lo) | teste do zero (T054): num worktree novo, `scripts/dev-env.sh up` responde "falta o .env na raiz: copie o .env.example e ajuste (docs/DEVELOPMENT.md)", e a DEVELOPMENT não tem esse passo | doc desatualizado | doc corrigido |
+| D-73 | `docs/ARCHITECTURE.md` §3, l.86 | "`Work` raiz com `Volume`, um agregado por caso público/privado" | amostra de 20 (T056): um só agregado `Work` cobre público e privado pelo `isPublic` (`work/domain/Work.java`, glossário §1) | doc desatualizado | doc corrigido |
+| D-74 | `docs/DEVELOPMENT.md` (ausente); `docker-compose.yml:4,21,65,71` | não cita | `container_name` fixo: dois checkouts ou worktrees não sobem o compose ao mesmo tempo (`Conflict. The container name "/buruna_postgres" is already in use`, T054) | código suspeito | decisão: issue para o compose; DEVELOPMENT avisa; doc corrigido |
 | `.github/ISSUE_TEMPLATE/feature_request.md` | auditado | nenhuma |
 
 ## Divergências
@@ -131,6 +134,8 @@ Formulários de 2026-11-30, quatro rodadas.
 - D-22: (b). Issue de migration para remover `idx_password_reset_tokens_token`.
 - D-28: issue para remover o `application-dev.yml`. Conferido que a produção usa os profiles `prod` (backend) e `prod,ingest` (Job), sem relação com `dev`.
 - D-29: (b). Issue para o `docker-compose.yml` repassar `APP_TRUSTED_PROXY_HOPS`, `SWAGGER_ENABLED` e `APP_AUTH_COOKIE_SECURE`. Em produção o Cloud Run já define o que precisa.
+- D-74 (T054): issue para tirar o `container_name` fixo do `docker-compose.yml`; até lá a DEVELOPMENT avisa da limitação.
+- T054: o teste do zero reaproveitou o Postgres parado do checkout principal (decisão do mantenedor), com a conta de teste criada e apagada no fim e o container desligado de novo.
 - D-30: a TESTING descreve a pirâmide real. Issue de emenda do princípio V com a regra por resultado (endpoint com `@PreAuthorize` prova o 403 do papel abaixo do mínimo; `@Query` com condição não trivial testa as bordas; ferramenta livre). Issue retroativa com os endpoints e queries descobertos.
 
 ## Fatos de produção conferidos

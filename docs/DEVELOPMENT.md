@@ -25,6 +25,18 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw clean test
 
 (o caminho varia por distribuição — confira com `ls /usr/lib/jvm/`.)
 
+## Criar o `.env`
+
+Na raiz, a partir do exemplo:
+
+```
+cp .env.example .env
+```
+
+Os valores de banco do exemplo servem para o dev local. Deixe a `RESEND_API_KEY` vazia: com
+o valor de exemplo, o envio de e-mail falha (ver as notas no fim desta página). O
+`docker compose` e o `scripts/dev-env.sh` leem esse arquivo.
+
 ## Subir o Postgres
 
 ```
@@ -33,6 +45,11 @@ docker compose up -d postgres
 Exposto em `localhost:5433` (mapeado do `5432` do container — ver `docker-compose.yml`).
 As credenciais/nome do banco vêm do `.env` na raiz (`DB_NAME`/`DB_USER`/`DB_PASSWORD`,
 lidos pelo `docker compose` automaticamente).
+
+O `docker-compose.yml` fixa o nome dos containers (`buruna_postgres` e os outros), então só
+um checkout ou worktree sobe o compose por vez. Se outro já criou o `buruna_postgres`, o
+`up` falha com "container name already in use"; pare e remova o de lá, ou rode a partir
+daquele checkout.
 
 ## Rodar o backend local
 
