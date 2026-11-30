@@ -10,7 +10,7 @@
 | `docs/DATABASE.md` | auditado | D-16 a D-23 |
 | `docs/DEVELOPMENT.md` | auditado | D-24 a D-29 |
 | `docs/TESTING.md` | auditado | D-30, D-31, D-32, D-33 |
-| `docs/DEPLOYMENT.md` | em auditoria (falta o diagrama) | D-01 |
+| `docs/DEPLOYMENT.md` | auditado | D-01 a D-15, D-66 |
 | `SECURITY.md` | em auditoria (falta o diagrama) |  |
 | `docs/glossario-dominio.md` | auditado | D-44 a D-55 |
 | `README.md` | pendente | |
@@ -24,14 +24,14 @@
 
 | ID | Doc e local | Doc diz | Código mostra | Tipo | Destino |
 |---|---|---|---|---|---|
-| D-01 | `docs/DEPLOYMENT.md` §1 (desenho) | "contextos: identity · work · reading · engagement · admin" | `ls backend/src/main/java/com/buruna` → também `sourcing` e `feedback` | doc desatualizado | a corrigir (T043) |
-| D-02 | `docs/DEPLOYMENT.md` §1 (desenho) | "RateLimitFilter → JwtFilter → Controllers" | `shared/security/SecurityConfig.java:73-75`: `ProxySecretFilter` antes do `RateLimitFilter` | doc desatualizado | a corrigir (T043) |
-| D-03 | `docs/DEPLOYMENT.md` §1 (desenho) | "POST /api/* → proxy_pass" | `frontend/nginx.conf:29-35`: `location /api/` sem filtro de método e com `X-Proxy-Secret` | doc desatualizado | a corrigir (T043) |
-| D-04 | `docs/DEPLOYMENT.md` §1 (desenho) | "volumes/{workId}/{uuid}.pdf", "/uuid-da-capa.jpg" | `StorageUploadHelper` + `WorkRequestApplier.java:56`: `covers/<uuid>.<ext>`; `ChapterObjectName.java:34,83`: `pending/chapters/`, `chapters/{chapterId}/`; `VolumeObjectName.java:42`: `pending/volumes/` | doc desatualizado | a corrigir (T043) |
-| D-05 | `docs/DEPLOYMENT.md` §1 (desenho) e §3 | três prazos de URL assinada | `WindowedSignedUrls.java:26` (páginas: janela de 1 h, vale de 1 a 2 h); toda capa 1 h (`WorkResponseMapper.java:19`, `ReadingService.java:163`); upload de capítulo e de volume público 15 min | doc desatualizado | a corrigir |
-| D-06 | `docs/DEPLOYMENT.md` §1 (desenho) | só o Scheduler `buruna-inactivity` | §2 e §7 do mesmo doc e `JobController`: também `buruna-storage-orphans`, `buruna-sourcing-sync` e o Job `buruna-ingest` | doc desatualizado | a corrigir (T043) |
-| D-07 | `docs/DEPLOYMENT.md` §1 (desenho) | "gcloud run deploy (buruna-backend / buruna-frontend)" | `.github/workflows/deploy.yml:41-63`: imagem `buruna-ingest` (`--target ingest`) e `gcloud run jobs update buruna-ingest`; front `needs: deploy-backend` | doc desatualizado | a corrigir (T043) |
-| D-08 | `docs/DEPLOYMENT.md` §1 (desenho) | "Secret Manager … injeta env vars no Cloud Run no deploy" | `deploy.yml:48-51,93-96` sem `--set-secrets`; §7 do doc: o deploy preserva os segredos já ligados | doc desatualizado | a corrigir (T043) |
+| D-01 | `docs/DEPLOYMENT.md` §1 (desenho) | "contextos: identity · work · reading · engagement · admin" | `ls backend/src/main/java/com/buruna` → também `sourcing` e `feedback` | doc desatualizado | doc corrigido |
+| D-02 | `docs/DEPLOYMENT.md` §1 (desenho) | "RateLimitFilter → JwtFilter → Controllers" | `shared/security/SecurityConfig.java:73-75`: `ProxySecretFilter` antes do `RateLimitFilter` | doc desatualizado | doc corrigido |
+| D-03 | `docs/DEPLOYMENT.md` §1 (desenho) | "POST /api/* → proxy_pass" | `frontend/nginx.conf:29-35`: `location /api/` sem filtro de método e com `X-Proxy-Secret` | doc desatualizado | doc corrigido |
+| D-04 | `docs/DEPLOYMENT.md` §1 (desenho) | "volumes/{workId}/{uuid}.pdf", "/uuid-da-capa.jpg" | `StorageUploadHelper` + `WorkRequestApplier.java:56`: `covers/<uuid>.<ext>`; `ChapterObjectName.java:34,83`: `pending/chapters/`, `chapters/{chapterId}/`; `VolumeObjectName.java:42`: `pending/volumes/` | doc desatualizado | doc corrigido |
+| D-05 | `docs/DEPLOYMENT.md` §1 (desenho) e §3 | três prazos de URL assinada | `WindowedSignedUrls.java:26` (páginas: janela de 1 h, vale de 1 a 2 h); toda capa 1 h (`WorkResponseMapper.java:19`, `ReadingService.java:163`); upload de capítulo e de volume público 15 min | doc desatualizado | doc corrigido |
+| D-06 | `docs/DEPLOYMENT.md` §1 (desenho) | só o Scheduler `buruna-inactivity` | §2 e §7 do mesmo doc e `JobController`: também `buruna-storage-orphans`, `buruna-sourcing-sync` e o Job `buruna-ingest` | doc desatualizado | doc corrigido |
+| D-07 | `docs/DEPLOYMENT.md` §1 (desenho) | "gcloud run deploy (buruna-backend / buruna-frontend)" | `.github/workflows/deploy.yml:41-63`: imagem `buruna-ingest` (`--target ingest`) e `gcloud run jobs update buruna-ingest`; front `needs: deploy-backend` | doc desatualizado | doc corrigido |
+| D-08 | `docs/DEPLOYMENT.md` §1 (desenho) | "Secret Manager … injeta env vars no Cloud Run no deploy" | `deploy.yml:48-51,93-96` sem `--set-secrets`; §7 do doc: o deploy preserva os segredos já ligados | doc desatualizado | doc corrigido |
 | D-09 | `docs/DEPLOYMENT.md` §2 | Job: "Mesma imagem do backend" | `backend/Dockerfile:28-35`: alvo `ingest` próprio (Chromium, Xvfb) | doc desatualizado | doc corrigido |
 | D-10 | `docs/DEPLOYMENT.md` §2 | "SpringDoc OpenAPI 2.8" | `backend/pom.xml:139`: `3.1.1` | doc desatualizado | doc corrigido |
 | D-11 | `docs/DEPLOYMENT.md` §3 | tabela com 3 tipos de URL | faltam upload de capítulo e de volume público, páginas (`WindowedSignedUrls`) e capas; o PUT assinado exige `x-goog-content-length-range` e `Content-Type` (`GcsStorageClient.java:83-108`) | doc desatualizado | doc corrigido |
@@ -107,6 +107,7 @@
 | `docs/ARCHITECTURE.md` §6.6 | `sequenceDiagram` | novo | avisos num lote só; desativação apaga coleção e arquivos |
 | `docs/ARCHITECTURE.md` §6.6.1 | `sequenceDiagram` | novo | `dryRun` e trava |
 | `docs/ARCHITECTURE.md` §6.7 | `sequenceDiagram` | novo | 403 na falha, 204 no sucesso |
+| `docs/DEPLOYMENT.md` §1 | `flowchart` | desenho da visão geral (74 linhas) | D-01 a D-08 corrigidas; Job, os três Schedulers, Artifact Registry e as fontes externas entram; regiões, caminhos, prazos, horários e segredos vão para a lista abaixo do diagrama (FR-012); fatos de produção conferidos com `gcloud` |
 
 ## Decisões do mantenedor
 
