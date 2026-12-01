@@ -52,5 +52,5 @@ Nenhum. Os passos 11 e 12 só existem com o PR aberto e ficam na seção abaixo.
 
 | # | Passo | Esperado | Observado | Resultado |
 |---|---|---|---|---|
-| 11 | Abrir cada doc com diagrama na aba "Files changed" do PR (visualização renderizada) | nenhum "Unable to render"; o `erDiagram` legível com o zoom | | |
-| 12 | Acompanhar os checks do PR | `ci.yml` e `spec-check.yml` verdes | | |
+| 11 | Abrir cada doc com diagrama no GitHub, na branch do PR #187 (visualização renderizada) | nenhum "Unable to render"; o `erDiagram` legível com o zoom | 14 diagramas desenhados (ARCHITECTURE 11, DATABASE 1, DEPLOYMENT 1, SECURITY 1), nenhum "Unable to render"; o `erDiagram` fica pequeno na largura padrão e legível com o expandir e o zoom do GitHub | ✅ |
+| 12 | Acompanhar os checks do PR | `ci.yml` e `spec-check.yml` verdes | PR #187: Backend tests (2m9s), Frontend build (47s), Spec e validação e GitGuardian, todos `pass` | ✅ |
