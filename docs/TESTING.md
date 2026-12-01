@@ -8,11 +8,14 @@
 
 | Camada | Ferramenta | O que cobre |
 |---|---|---|
-| **Domínio** | JUnit 5 puro, sem Spring | Invariantes de agregado, Value Objects, domain services (`InactivityPolicy`, `QuotaService`, etc.) — roda em milissegundos |
-| **Persistência** | `@DataJpaTest` | Queries Spring Data, constraints do schema |
-| **Web** | `@WebMvcTest` | Controllers isolados (validação de request, `@PreAuthorize`, mapeamento de exceção → `ErrorResponse`) |
-| **Integração** | `@SpringBootTest` + Testcontainers | Fluxos completos ponta a ponta contra Postgres real; dependências externas substituídas por `@MockitoBean` (`StorageClient`, `EmailService`, `ExternalSource`) ou por fakes em `@TestConfiguration` (ex.: `fakeEmailSender()` em `IdentityIntegrationTest`) |
-| **Arquitetura** | ArchUnit (`ArchitectureTest`) | Regra de dependência entre contextos e camadas — ver [ARCHITECTURE.md §4](ARCHITECTURE.md#4-archunit-como-guarda-de-arquitetura) |
+| **Domínio** | JUnit 5 puro, sem Spring | Invariantes de agregado, Value Objects e o domain service `InactivityPolicy`. Roda em milissegundos |
+| **Application** | JUnit 5 + Mockito | Use cases com repositórios, storage e e-mail mockados |
+| **Clientes HTTP** | `MockRestServiceServer` | MangaDex, AniList, Resend, Pub/Sub e disparo do Cloud Run Job: a requisição montada e a resposta tratada, sem rede |
+| **Integração** | `@SpringBootTest` + Testcontainers + MockMvc | Fluxos ponta a ponta contra Postgres real, passando pelo controller: validação de request, `@PreAuthorize`, mapeamento de exceção para `ErrorResponse` e as queries do fluxo. Dependências externas substituídas por `@MockitoBean` (`StorageClient`, `EmailService`, `ExternalSource`) ou por fakes em `@TestConfiguration` (ex.: `fakeEmailSender()` em `IdentityIntegrationTest`) |
+| **Arquitetura** | ArchUnit (`ArchitectureTest`) | Regra de dependência entre contextos e camadas. Ver [ARCHITECTURE.md §4](ARCHITECTURE.md#4-archunit-como-guarda-de-arquitetura) |
+
+O projeto não tem `@WebMvcTest` nem `@DataJpaTest`: controllers e queries são testados
+dentro dos fluxos de integração.
 
 Rodar tudo: `./mvnw clean test` (dentro de `backend/`) — sobe Testcontainers, então
 Docker precisa estar rodando.
@@ -31,7 +34,8 @@ Docker precisa estar rodando.
   encontra o lease ocupado desistir na hora.
 - **Fixtures binárias** (RAR4/RAR5 da suíte do libarchive) ficam em
   `backend/src/test/resources/media/`, com a origem no `README.md` de lá. CBZ, PDF e EPUB
-  são gerados no próprio teste.
+  são gerados no próprio teste. Os testes de CBR precisam do `bsdtar` instalado
+  (`libarchive-tools`); sem ele, são pulados. O CI instala.
 - **Concorrência:** `RegisterChapterIntegrationTest` corre duas transações reais em paralelo
   e falha se o lock na obra sair (ADR-53).
 
