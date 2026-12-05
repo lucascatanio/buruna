@@ -508,10 +508,26 @@ limpeza de imagens já é automática (abaixo).
 
 ### Saúde e desempenho
 
-- Erros do mês no backend e no Job:
-  `gcloud logging read 'severity>=ERROR AND resource.type=("cloud_run_revision" OR "cloud_run_job")' --freshness=30d --format="value(textPayload)" | grep -vE '^\s+(at |\.\.\. )|^\s*$' | cut -c1-140 | sort | uniq -c | sort -rn | head`
-  (o `grep` tira as linhas do stack trace). Erro que se repete vira issue; para a data, rode
-  de novo com `--format="value(timestamp,textPayload)"` e um trecho da mensagem no filtro.
+- Erros do mês no backend e no Job, agrupados por dia, origem e primeira linha da mensagem.
+  Os logs da aplicação saem em texto puro e o Cloud Logging os grava **sem severidade**, então
+  um filtro por `severity>=ERROR` não os enxerga: a busca é pelo texto ` ERROR ` no stdout. O
+  stack trace vem inteiro na mesma entrada, e o script mostra só a primeira linha:
+
+  ```bash
+  gcloud logging read 'resource.type=("cloud_run_revision" OR "cloud_run_job") AND logName:"stdout" AND textPayload:" ERROR "' \
+    --freshness=30d --limit=500 --format=json | python3 -c '
+  import json, sys, re, collections
+  c = collections.Counter()
+  for e in json.load(sys.stdin):
+      first = e.get("textPayload", "").split("\n")[0]
+      msg = re.sub(r"^.*?ERROR \d+ --- \[[^]]*\] *", "", first)[:110]
+      c[(e["timestamp"][:10], e["resource"]["type"].replace("cloud_run_", ""), msg)] += 1
+  for (d, t, m), n in sorted(c.items(), reverse=True): print(n, d, t, m)'
+  ```
+
+  Erro que se repete vira issue. Os 5xx aparecem à parte, nos logs de requisição
+  (`logName:"requests" AND severity>=ERROR`). Na v3 os logs saem em JSON com severidade, e
+  isto vira alerta (REDESIGN, *Observabilidade*).
 - Métricas do `buruna-backend` (Cloud Run → Métricas): latência p95, memória perto do
   limite e partidas a frio. Ajuste memória e CPU se faltar ou sobrar.
 - Jobs do Cloud Scheduler (`buruna-inactivity`, `buruna-sourcing-sync`,
