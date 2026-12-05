@@ -90,7 +90,8 @@ O que o diagrama não detalha:
 | Frontend SPA        | Cloud Run                            | us-east1           | nginx + build estático React        |
 | Banco de dados      | GCE e2-micro + Docker (PostgreSQL 16)| us-east1-b         | Free tier permanente                |
 | Arquivos PDF/capas  | GCS `buruna-files-catanio`           | southamerica-east1 | Latência baixa para usuários BR     |
-| Jobs agendados      | Cloud Scheduler                      | us-east1           | `buruna-inactivity` (diário, ADR-03), `buruna-storage-orphans` (semanal) e `buruna-sourcing-sync` (a cada 3 h, ADR-49) |
+| Jobs agendados      | Cloud Scheduler                      | us-east1           | `buruna-inactivity` (diário, ADR-03), `buruna-storage-orphans` (semanal), `buruna-sourcing-sync` (a cada 3 h, ADR-49) e `buruna-db-backup` (diário) |
+| Backup do banco     | Cloud Run Job `buruna-db-backup` + Cloudflare R2 `buruna-backups` | us-east1 / R2 | `pg_dump` diário cifrado com age; 14 dias em `daily/`, 12 meses em `monthly/` (#202, §7) |
 | Ingest de capítulos | Cloud Run Job `buruna-ingest`        | us-east1           | Imagem `buruna-ingest` (alvo `ingest` do Dockerfile: o backend mais o Chromium do manga-downloader), profiles `prod,ingest`; extrai as páginas dos capítulos enviados e baixa os importados (ADR-48, ADR-54) |
 | Mensageria          | Pub/Sub                              | global             | Tópico `password-reset-requests` + push subscription `password-reset-push` (ADR-42) |
 | Imagens Docker      | Artifact Registry                    | us-east1           | Pipeline de CI/deploy               |
@@ -409,6 +410,76 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
   (`PT2M`) e `APP_SOURCING_MANGA_DOWNLOADER_DOWNLOAD_TIMEOUT` (`PT20M`, abaixo dos 30 min do lease). A conta de deploy do GitHub Actions precisa poder atualizar
   o Job (`run.jobs.update`, coberto por `roles/run.developer`).
 
+- **Backup do banco: Cloud Run Job `buruna-db-backup`** (#202). Imagem em `ops/db-backup/`
+  (`postgres:16-alpine`, `age` e `rclone`). O `backup.sh` faz o `pg_dump`, confere com
+  `pg_restore --list` que o arquivo é legível, cifra com age e envia a
+  `r2:buruna-backups/daily/buruna-AAAA-MM-DD.dump.age`; no dia 1 do mês, também a `monthly/`.
+  Reexecutar no mesmo dia só sobrescreve o arquivo do dia. O `pg_dump` tem que ser da mesma
+  versão principal do servidor: ao subir o Postgres da VM, suba a tag do `Dockerfile` junto.
+
+  1. **Chave do age, na sua máquina:** `age-keygen -o buruna-backup.key`. A linha
+     `# public key: age1...` é o `AGE_RECIPIENT` (não é segredo). O arquivo fica no seu
+     gerenciador de senhas, nunca no GCP nem no repositório: sem ele não há restauração, e com
+     ele qualquer dump pode ser lido. O dump leva e-mails, hashes de senha e segredos de TOTP.
+  2. **R2, no painel da Cloudflare:** ative o R2, crie o bucket `buruna-backups` e, em
+     *Settings → Object lifecycle rules*, duas regras: prefixo `daily/` apagado depois de 14
+     dias e prefixo `monthly/` depois de 365. Em *Manage R2 API tokens*, crie um token
+     *Object Read & Write* restrito a esse bucket e guarde o Access Key ID, o Secret Access
+     Key e o endpoint `https://<account_id>.r2.cloudflarestorage.com`.
+  3. **Segredo e conta de serviço:**
+
+     ```bash
+     # cole o Secret Access Key e tecle Ctrl-D (assim ele não fica no histórico do shell)
+     gcloud secrets create buruna-r2-backup-secret --data-file=-
+     gcloud iam service-accounts create buruna-db-backup --display-name "Backup do banco"
+     for s in buruna-r2-backup-secret <segredo da senha do banco, o mesmo do DB_PASSWORD do backend>; do
+       gcloud secrets add-iam-policy-binding "$s" \
+         --member="serviceAccount:buruna-db-backup@<projeto>.iam.gserviceaccount.com" \
+         --role="roles/secretmanager.secretAccessor"
+     done
+     ```
+
+  4. **Primeira imagem e o Job** (depois disso o `deploy.yml` atualiza a imagem a cada deploy
+     na `main`; enquanto o Job não existir, o passo só deixa um aviso). `PGHOST` é o host do
+     `DB_URL` do backend (`gcloud run services describe buruna-backend --region us-east1`):
+
+     ```bash
+     docker build -t us-east1-docker.pkg.dev/<projeto>/buruna/buruna-db-backup:latest ops/db-backup
+     docker push us-east1-docker.pkg.dev/<projeto>/buruna/buruna-db-backup:latest
+     gcloud run jobs create buruna-db-backup --region us-east1 \
+       --image us-east1-docker.pkg.dev/<projeto>/buruna/buruna-db-backup:latest \
+       --service-account buruna-db-backup@<projeto>.iam.gserviceaccount.com \
+       --memory 512Mi --cpu 1 --task-timeout 1800 --max-retries 2 \
+       --network default --subnet default --network-tags buruna-backend --vpc-egress private-ranges-only \
+       --set-env-vars '^;^PGHOST=<host do DB_URL>;PGPORT=5432;PGDATABASE=buruna;PGUSER=<DB_USER do backend>;AGE_RECIPIENT=<age1...>;BACKUP_REMOTE=r2:buruna-backups;RCLONE_CONFIG_R2_TYPE=s3;RCLONE_CONFIG_R2_PROVIDER=Cloudflare;RCLONE_CONFIG_R2_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com;RCLONE_CONFIG_R2_ACCESS_KEY_ID=<Access Key ID do R2>' \
+       --set-secrets PGPASSWORD=<segredo da senha do banco>:latest,RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=buruna-r2-backup-secret:latest
+     gcloud run jobs execute buruna-db-backup --region us-east1 --wait
+     ```
+
+     A execução manual tem que terminar com sucesso e deixar o arquivo do dia em `daily/` no
+     painel do R2. Faça a restauração da §8 com ele antes de considerar o backup pronto.
+     O `/tmp` do Cloud Run fica em memória, e o dump e a cópia cifrada coexistem nele: com
+     512 MiB, o dump cabe até uns 200 MB (o log mostra `dump legível: N bytes`). Passando
+     disso, suba o `--memory`.
+  5. **Agendamento**, diário às 05:30 UTC (02:30 em Brasília). A conta do Scheduler é a mesma do
+     `buruna-sourcing-sync`:
+
+     ```bash
+     gcloud scheduler jobs create http buruna-db-backup --location us-east1 \
+       --schedule "30 5 * * *" --time-zone "Etc/UTC" \
+       --uri "https://run.googleapis.com/v2/projects/<projeto>/locations/us-east1/jobs/buruna-db-backup:run" \
+       --http-method POST \
+       --oauth-service-account-email <SA_SCHEDULER> \
+       --oauth-token-scope "https://www.googleapis.com/auth/cloud-platform"
+     gcloud run jobs add-iam-policy-binding buruna-db-backup --region us-east1 \
+       --member="serviceAccount:<SA_SCHEDULER>" --role="roles/run.invoker"
+     ```
+
+  6. **Alerta de falha:** em Cloud Monitoring → Alerting, uma política sobre a métrica
+     `run.googleapis.com/job/completed_execution_count` filtrada por
+     `job_name = buruna-db-backup` e `result = failed`, disparando acima de 0, com um canal de
+     e-mail. Backup que falha em silêncio é o mesmo que não ter backup.
+
 Não são necessários para rodar local — o profile `local` usa `LocalStorageClient`
 (filesystem) em vez do GCS real. Ver [DEVELOPMENT.md](DEVELOPMENT.md).
 
@@ -444,7 +515,7 @@ limpeza de imagens já é automática (abaixo).
 - Métricas do `buruna-backend` (Cloud Run → Métricas): latência p95, memória perto do
   limite e partidas a frio. Ajuste memória e CPU se faltar ou sobrar.
 - Jobs do Cloud Scheduler (`buruna-inactivity`, `buruna-sourcing-sync`,
-  `buruna-storage-orphans`) ativos e sem erro na última tentativa:
+  `buruna-storage-orphans`, `buruna-db-backup`) ativos e sem erro na última tentativa:
   `gcloud scheduler jobs list --location=us-east1 --format="table(name.basename(),state,lastAttemptTime,status.code)"`.
 - Execuções do `buruna-ingest` com falha:
   `gcloud run jobs executions list --job buruna-ingest --region us-east1 --limit 30`.
@@ -453,12 +524,24 @@ limpeza de imagens já é automática (abaixo).
 ### Banco (PostgreSQL na VM e2-micro, [ADR-23](ARCHITECTURE.md#adr-23))
 
 - Disco livre da VM (`df -h` por SSH).
-- Backup: o ADR-23 deixa o backup na mão (`pg_dump`). Confira que há um dump recente
-  guardado fora da VM.
+- Backup (§7): o arquivo mais recente em `daily/` do bucket `buruna-backups` tem no máximo um
+  dia, e `monthly/` tem o do dia 1. O alerta pega a execução que falha, mas não o Scheduler
+  parado.
 - Tabelas que mais crescem e tuplas mortas (o autovacuum está dando conta?):
   `SELECT relname, pg_size_pretty(pg_total_relation_size(relid)), n_dead_tup FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 10;`
 - **(trimestral)** Restaurar o último dump num Postgres local e subir o backend contra ele
-  (backup que nunca foi restaurado não está comprovado).
+  (backup que nunca foi restaurado não está comprovado). Baixe o arquivo do dia pelo painel do
+  R2 e, com a chave privada do age:
+
+  ```bash
+  age --decrypt -i buruna-backup.key -o buruna.dump buruna-AAAA-MM-DD.dump.age
+  docker run -d --rm --name buruna-restore -e POSTGRES_PASSWORD=restore -p 5434:5432 postgres:16
+  docker cp buruna.dump buruna-restore:/tmp/buruna.dump
+  docker exec buruna-restore pg_restore -U postgres -d postgres --no-owner --no-privileges /tmp/buruna.dump
+  ```
+
+  Confira a contagem de `users` e `works` contra a produção, suba o backend apontando
+  `DB_URL` para `localhost:5434` e apague o `buruna.dump` decifrado ao terminar.
 - **(trimestral)** Patch do PostgreSQL 16 (imagem Docker) e atualização do sistema da VM.
 
 ### Dependências e segurança
