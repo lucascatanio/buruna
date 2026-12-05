@@ -117,7 +117,7 @@ server/
   Buruna.sln
   src/
     Buruna.Api/                    host: Program.cs, composição, dashboard, ProblemDetails/erros
-    Buruna.Ingest/                 host do Job (console), mesmos módulos, outro Program.cs
+    Buruna.Ingest/                 host do Job (console): só Catalog, Sourcing e Shared
     Buruna.Shared/                 Storage (R2), Email, Jobs, MediaExtraction, PubSub
     Modules/
       Identity/
@@ -139,6 +139,13 @@ referencia nada, `Application` referencia só `Domain` do próprio módulo e o `
 público dos outros, `Infrastructure` implementa as interfaces de `Domain` e `Application`. O
 ArchUnitNET cobre o que referência de projeto não pega (tipo de outro módulo que devia ser
 `internal`, uso de `DbContext` fora da `Infrastructure`).
+
+**O host do Job sobe só o que usa.** O `Program.cs` do `Buruna.Ingest` registra Catalog,
+Sourcing e Shared, sem Kestrel, sem rodar migração (quem migra é o deploy da API) e com um pool
+de 1 ou 2 conexões. Na v2, cada execução do Job sobe o backend inteiro, com Tomcat, Flyway e
+um pool de 10 conexões. Em 15/11/2026, sete execuções simultâneas esgotaram as conexões da
+e2-micro e duas falharam com `too many clients already`. A imagem do Job continua levando o
+manga-downloader e o Chromium. O spike (#192) prova o host enxuto.
 
 ### 4.3 Regras que atravessam da constituição atual
 
@@ -274,6 +281,12 @@ sequenceDiagram
 Login com Google de e-mail desconhecido segue o mesmo caminho: sem convite, nasce `PENDING`.
 TOTP vale só para login com senha; quem entra pelo Google conta com o 2FA do Google. Uma
 conta pode ter os dois métodos vinculados.
+
+**Sessões.** Hoje o login apaga os refresh tokens do usuário, então só vale uma sessão por
+vez. Na v3 cada dispositivo tem a sua (celular e PC ao mesmo tempo), e o usuário vê as sessões
+ativas e pode revogá-las. A rotação tem de aguentar duas abas do mesmo navegador renovando
+juntas, porque elas dividem o cookie: o token recém-substituído vale por alguns segundos, em
+vez de a segunda renovação responder 500 ou deslogar.
 
 ### 6.2 Sugestão de obra
 
@@ -412,15 +425,21 @@ apagar usuário com conteúdo) já vem da anonimização, que nunca apaga a linh
 | React sem estrutura imposta | O front atual degringolou por isso: o React não impõe forma | As regras da §5.2 viram lint que falha o CI (boundaries, `max-lines`, `any`, contrato gerado), não só convenção |
 | Pages Function em TypeScript | Um pedaço de borda fora do C# | Mora em `web/`, tem umas 15 linhas e nenhuma regra de negócio. Ali o projeto já é TypeScript |
 | Contrato gerado do OpenAPI | O front depende de a API publicar um OpenAPI fiel (enums, nulos, ProblemDetails) | Spike gera o cliente cedo; DTO com tipo ambíguo é corrigido na API, não remendado no front |
-| Postgres na e2-micro | Ponto único, backup manual (`pg_dump`) | Já é assim hoje. Revisitar: dump diário para o R2 disparado pelo Scheduler |
+| Postgres na e2-micro | Ponto único de falha | Já é assim hoje. Dump diário cifrado para o R2 pelo Job `buruna-db-backup` desde a #202 |
 | Corte único | Big bang com rollback que perde escrita | Escala pequena, janela curta, banco antigo intacto |
 | Reescrita total | Back e front ao mesmo tempo é muito trabalho antes do primeiro valor | Spike primeiro; módulos na ordem Identity → Catalog → Reading → Engagement → Sourcing |
 
 ## 11. O que revisitar se o Burūna crescer
 
 - **Worker na frente do R2** para servir páginas com cache de CDN e sem URL assinada por página.
-- **Banco gerenciado** (Neon, Supabase) quando a e2-micro ou o backup manual virarem dor.
+- **Banco gerenciado** (Neon, Supabase) quando a e2-micro ou o backup por Job virarem dor.
 - **Cloudflare Queues + Containers** se a ideia de sair do GCP voltar; o recorte por módulo e o
   Job isolado já deixam essa troca localizada.
 - **Rate limit de janela longa** (plano pago do WAF ou de volta na API) se aparecer abuso que o
   Turnstile não segura.
+- **Redis: não por enquanto** (avaliado em 2026-12-05). Refresh token fica no Postgres: são
+  poucas linhas, a consulta por hash indexado é barata e a revogação precisa ser durável. O
+  access token é um JWT validado sem consulta. Limite por usuário logado (feedback, sugestão) é
+  regra de domínio, contada no banco. O Redis entra se o rate limit de janela longa nas rotas
+  anônimas voltar para a API (item acima) com mais de uma instância, ou se um cache medido
+  mostrar ganho. Na e2-micro ele caberia (uns 10 MB), mas é mais um processo para manter.
