@@ -320,7 +320,7 @@ egress. Hoje cada página lida é egress pago do GCS acima da franquia.
 | E-mail | Resend; reset por Pub/Sub | Igual |
 | Captcha | hCaptcha | **Turnstile** |
 | Rate limit | Em memória, por IP, na API | **Regra de rate limit do WAF** na borda + lockout do ASP.NET Identity no login |
-| Monitoramento | UptimeRobot | Igual |
+| Monitoramento | UptimeRobot no `/health` fixo; logs da aplicação sem severidade; nenhum alerta além do UptimeRobot; front sem relato de erro | Ver *Observabilidade*, abaixo |
 
 **A "1 regra" do WAF.** O plano free da Cloudflare dá **uma** regra de rate limiting: uma
 expressão de casamento (por exemplo, `starts_with(http.request.uri.path, "/api/auth/")`, que
@@ -329,6 +329,28 @@ Ela segura rajadas (força bruta, robô), mas não faz limite de janela longa co
 por hora" de hoje. Esse papel passa para o Turnstile, para a aprovação do ADMIN e para o lockout
 de senha do Identity. Os números exatos do plano devem ser conferidos no painel na hora de
 configurar.
+
+### Observabilidade
+
+Decidido em 2026-12-05, depois de conferir a produção. Os logs da v2 saem em texto puro, e o
+Cloud Logging os grava sem severidade. A consulta `severity>=ERROR` não enxerga erro da
+aplicação, então não dá para criar alerta por log. O `/health` responde `UP` fixo, e o
+UptimeRobot fica verde com o banco fora do ar. Nada avisa falha de Job, e um erro de
+renderização no front vira tela branca sem relato. A v2 fica como está (código congelado), e a
+v3 nasce com:
+
+| Peça | v3 |
+|---|---|
+| Logs | JSON no stdout com o campo `severity` e a exceção inteira numa entrada só, na API e no Job (formatter de console JSON do .NET, ajustado aos campos que o Cloud Logging lê) |
+| Health | `/health` raso continua como probe do Cloud Run (olhar o banco ali derrubaria instâncias numa oscilação do Postgres); `/health/deep`, com `SELECT 1`, é o que o UptimeRobot consulta |
+| Alertas (Cloud Monitoring, free tier) | erro da aplicação (`severity>=ERROR`); execução com falha do Job de ingest e do backup; pico de 5xx; orçamento do projeto |
+| Erros do front | ErrorBoundary na raiz e `window.onerror`/`unhandledrejection` mandando para `POST /api/client-errors`, que registra em WARNING com rota, versão e mensagem, sem dado pessoal e com limite por IP |
+
+Fica de fora, por não pagar o custo nesta escala: tracing distribuído (é um monolito), métricas
+de aplicação além das do Cloud Run e APM pago. Sentry é a alternativa se o endpoint próprio de
+erros do front não bastar. Os logs e o `/health/deep` entram no spike (#192), os alertas
+precisam existir antes do corte (#201), e o relato de erro do front nasce com o esqueleto do
+`web/`.
 
 ## 8. Modelo de dados
 
