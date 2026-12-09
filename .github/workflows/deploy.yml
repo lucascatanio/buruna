@@ -94,3 +94,42 @@ jobs:
             --image ${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/buruna/buruna-frontend:latest \
             --region ${{ env.REGION }} \
             --quiet
+
+  # backup diário do banco para o R2 (#202). Job à parte: uma falha aqui não barra o backend nem
+  # o frontend
+  deploy-db-backup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # Para Workload Identity Federation
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker ${{ env.REGISTRY }}
+
+      - name: Build and push db backup
+        run: |
+          docker build -t ${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/buruna/buruna-db-backup:latest ./ops/db-backup
+          docker push ${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/buruna/buruna-db-backup:latest
+
+      # o Job fixa o digest da imagem, como o de ingest; enquanto ele não existir, só avisa
+      - name: Update db backup job image
+        run: |
+          if gcloud run jobs describe buruna-db-backup --region ${{ env.REGION }} > /dev/null 2>&1; then
+            gcloud run jobs update buruna-db-backup \
+              --image ${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/buruna/buruna-db-backup:latest \
+              --region ${{ env.REGION }} \
+              --quiet
+          else
+            echo "::warning::Job buruna-db-backup não existe; veja docs/DEPLOYMENT.md §7"
+          fi

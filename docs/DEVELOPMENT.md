@@ -25,6 +25,18 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw clean test
 
 (o caminho varia por distribuição — confira com `ls /usr/lib/jvm/`.)
 
+## Criar o `.env`
+
+Na raiz, a partir do exemplo:
+
+```
+cp .env.example .env
+```
+
+Os valores de banco do exemplo servem para o dev local. Deixe a `RESEND_API_KEY` vazia: com
+o valor de exemplo, o envio de e-mail falha (ver as notas no fim desta página). O
+`docker compose` e o `scripts/dev-env.sh` leem esse arquivo.
+
 ## Subir o Postgres
 
 ```
@@ -33,6 +45,11 @@ docker compose up -d postgres
 Exposto em `localhost:5433` (mapeado do `5432` do container — ver `docker-compose.yml`).
 As credenciais/nome do banco vêm do `.env` na raiz (`DB_NAME`/`DB_USER`/`DB_PASSWORD`,
 lidos pelo `docker compose` automaticamente).
+
+O `docker-compose.yml` fixa o nome dos containers (`buruna_postgres` e os outros), então só
+um checkout ou worktree sobe o compose por vez. Se outro já criou o `buruna_postgres`, o
+`up` falha com "container name already in use"; pare e remova o de lá, ou rode a partir
+daquele checkout.
 
 ## Rodar o backend local
 
@@ -57,7 +74,10 @@ Variáveis **obrigatórias** (sem default em `application.yml`) — só estas 8:
   `X-Forwarded-For`, ver [DEPLOYMENT.md](DEPLOYMENT.md)), `APP_AUTH_COOKIE_SECURE`
   (default `true` — atributo `Secure` do cookie httpOnly de refresh token;
   `application-local.yml` já sobrescreve para `false`, então não precisa mexer nela
-  rodando local, mesmo fora do Docker), `PORT`.
+  rodando local, mesmo fora do Docker), `PORT`, `RATE_LIMIT_DELETE_ACCOUNT_PER_HOUR`,
+  `APP_PROXY_SECRET` (vazio desliga a checagem do `X-Proxy-Secret`, com um WARN no log) e
+  os limites do ingest e do manga-downloader (`APP_INGEST_*`, `APP_SOURCING_*`, ver
+  [DEPLOYMENT.md §7](DEPLOYMENT.md#7-pré-requisitos-de-infraestrutura)).
 - `HCAPTCHA_SECRET` tem default vazio, mas o bypass só é aceito com o profile `local`
   ativo (`CaptchaService` falha no startup fora dele). Local, deixe vazio
   para captcha desligado.
@@ -69,7 +89,7 @@ Variáveis **obrigatórias** (sem default em `application.yml`) — só estas 8:
   [ADR-42](ARCHITECTURE.md#adr-42).
 
 O profile `local` ativa `LocalStorageClient` (`LocalStorageConfig`, `@Profile("local")`),
-que exige `app.storage.local.path` e `app.storage.local.base-url`. Os defaults em
+que usa `app.storage.local.path` e `app.storage.local.base-url`. Os defaults em
 `application-local.yml` valem para o `docker-compose`, não para o host:
 
 - `path` (`/app/storage`) é o caminho **dentro do container** e não existe no host;
@@ -99,9 +119,10 @@ APP_JOBS_SECRET=<qualquer-string-para-dev> \
 `scripts/dev-env.sh up` faz os três passos desta página (Postgres do docker compose, backend
 no profile `local` com o storage em `.dev-env/storage` e o `base-url` do Vite, e o Vite) e
 espera cada um responder. O que já estiver rodando nas portas 5433, 8080 e 5173 é
-reaproveitado. Lê o `.env` da raiz (`DB_NAME`, `DB_USER` e `DB_PASSWORD` são obrigatórios;
-sem `JWT_SECRET`, `ADMIN_EMAIL` ou `APP_JOBS_SECRET`, usa um valor só de desenvolvimento)
-e força o hCaptcha desligado no backend e no Vite.
+reaproveitado. Exporta o `.env` da raiz inteiro para o backend (`DB_NAME`, `DB_USER` e
+`DB_PASSWORD` são obrigatórios; sem `JWT_SECRET`, `ADMIN_EMAIL` ou `APP_JOBS_SECRET`, usa um
+valor só de desenvolvimento) e força o hCaptcha desligado no backend e no Vite. Qualquer
+outra variável do `.env`, como a `RESEND_API_KEY`, chega ao backend como está.
 
 - `scripts/dev-env.sh admin [email senha]`: cadastra a conta e a promove a ADMIN ativa pelo
   banco (não existe seed de ADMIN). Sem argumentos, gera e-mail e senha na primeira vez e
@@ -133,8 +154,11 @@ Convenções de teste (pirâmide, AAA, nomenclatura): [TESTING.md](TESTING.md).
 
 ## Notas de dev local
 
-- E-mail sai dentro da própria requisição (`EmailService`, sem `@Async` — ver ADR-03); sem
-  `RESEND_API_KEY`, `ResendEmailSender` só loga `[EMAIL SKIP]` e retorna — não bloqueia o fluxo (registro, aprovação, reset de senha).
+- E-mail sai dentro da própria requisição (`EmailService`, sem `@Async` — ver ADR-03). Com a
+  `RESEND_API_KEY` vazia, `ResendEmailSender` só loga `[EMAIL SKIP]` e retorna, sem bloquear
+  o fluxo (registro, aprovação, reset de senha). O `.env.example` traz um valor de exemplo
+  (`SUA_API_KEY_DO_RESEND`): com ele, o envio chama a API do Resend, recebe 401 e o reset de
+  senha responde 500 (issue #169). No `.env` local, deixe a variável vazia.
 - Upload de volume depende de storage: `GcsStorageClient` em prod, `LocalStorageClient`
   em `local` (arquivos servidos via `/local-storage/**`, `permitAll` só em dev). O fluxo
   de upload em 2 fases (URL de upload → PUT → finalize) e a leitura do volume no leitor
@@ -150,4 +174,6 @@ Convenções de teste (pirâmide, AAA, nomenclatura): [TESTING.md](TESTING.md).
 - **Rodar o Job como em produção**, para depurar o modo `ingest`: suba o jar com
   `-Dspring-boot.run.profiles=local,ingest` e o argumento do modo, por exemplo
   `--sourcing.run=true` (rodada), `--sourcing.sync=true` (sync) ou
-  `--ingest.chapter-id=<id>` (capítulo enviado). O processo faz o trabalho e encerra.
+  `--ingest.chapter-id=<id>` (capítulo enviado). O processo faz o trabalho e encerra. O
+  profile `ingest` não roda o Flyway, então o banco já tem que estar migrado: suba o backend
+  normal uma vez antes.

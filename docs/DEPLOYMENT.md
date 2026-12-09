@@ -5,93 +5,94 @@
 
 ## 1. Visão geral
 
+```mermaid
+flowchart TB
+    browser["Navegador<br/>SPA React"]
+    gh["GitHub Actions<br/>push na main"]
+    subgraph gcp["GCP"]
+        subgraph run["Cloud Run, us-east1"]
+            fe["buruna-frontend<br/>nginx: estático e proxy de /api/"]
+            be["buruna-backend<br/>Spring Boot, profile prod"]
+            job["Job buruna-ingest<br/>profiles prod,ingest"]
+        end
+        vm[("VM buruna-db, e2-micro<br/>PostgreSQL 16 em Docker")]
+        gcs[("GCS buruna-files-catanio<br/>southamerica-east1, privado")]
+        sched["Cloud Scheduler"]
+        pubsub["Pub/Sub<br/>password-reset-requests"]
+        secrets["Secret Manager"]
+        registry["Artifact Registry"]
+    end
+    fontes["MangaDex, sites do manga-downloader, AniList"]
+    resend["Resend"]
+    hcaptcha["hCaptcha"]
+
+    browser -->|"HTTPS, buruna.com.br"| fe
+    fe -->|"/api/* com X-Proxy-Secret"| be
+    browser -->|"URL assinada: GET leitura, PUT upload"| gcs
+    be -->|"Direct VPC egress"| vm
+    job -->|"Direct VPC egress"| vm
+    be -->|"assina URLs, move e apaga objetos"| gcs
+    job -->|"lê o arquivo enviado, grava as páginas"| gcs
+    be -->|"jobs.run depois do commit"| job
+    sched -->|"inactivity e storage-orphans, com X-Job-Secret"| be
+    sched -->|"sourcing-sync, a cada 3 h"| job
+    be -->|publica| pubsub
+    pubsub -->|"push com OIDC"| be
+    be -->|"busca e metadados"| fontes
+    job -->|"download de capítulos"| fontes
+    be -->|e-mails| resend
+    job -->|"e-mail diário aos ADMs"| resend
+    be -->|"valida o cadastro"| hcaptcha
+    secrets -.->|"segredos ligados ao serviço e ao Job"| be
+    secrets -.-> job
+    gh -->|"build e push das imagens"| registry
+    gh -->|"deploy do backend, update do Job, deploy do frontend"| run
 ```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                         CLIENTE (Browser)                                    │
-│              React SPA — pdfjs-dist v4 (visualizador de PDF)                │
-└────────────────────────────────┬─────────────────────────────────────────────┘
-                                 │ HTTPS — TLS automático
-                                 │ domínio: buruna.com.br
-                                 ▼
-┌──────────────────────────────────────────────────────────────────────────────┐
-│            Cloud Run: buruna-frontend (us-east1)                             │
-│            nginx (container Docker — imagem multi-stage)                     │
-│                                                                              │
-│  GET /*          → serve build estático do React (try_files + SPA)          │
-│  POST /api/*     → proxy_pass → buruna-backend (run.app público)            │
-└────────────────────────────────┬─────────────────────────────────────────────┘
-                                 │ HTTPS pela URL pública do run.app (sem VPC)
-                                 ▼
-┌──────────────────────────────────────────────────────────────────────────────┐
-│            Cloud Run: buruna-backend (us-east1)                              │
-│            Spring Boot :8080 — Monolito Modular                              │
-│   contextos: identity · work · reading · engagement · admin                 │
-│   RateLimitFilter → JwtFilter → Controllers → Use cases                     │
-└──────────────────┬──────────────────────────────┬───────────────────────────┘
-                   │ Direct VPC egress             │ HTTPS
-                   ▼                               ▼
-    ┌──────────────────────────┐   ┌────────────────────────────────────────────┐
-    │  GCE e2-micro (us-east1-b│   │  GCS: buruna-files-catanio                │
-    │  PostgreSQL 16 em Docker │   │  (southamerica-east1)                     │
-    │  Tabelas via Flyway      │   │  volumes/{workId}/{uuid}.pdf (ADR-40)    │
-    └──────────────────────────┘   │  /uuid-da-capa.jpg     (capa ofuscada)    │
-                                   │  URLs assinadas V4 (geradas pelo backend): │
-                                   │    leitura de PDF:    30 min              │
-                                   │    capa privada:       1 h                │
-                                   │    upload PUT:        15 min              │
-                                   └──────────────────────┬─────────────────────┘
-                                                          │ HTTPS direto
-                                                          ▼
-                                                 CLIENTE (browser)
-                                                 PUT  → upload de PDF
-                                                 GET  → leitura de PDF
 
-┌──────────────────────────────────────────────────────────────────────────────┐
-│  Cloud Scheduler (us-east1) — job "buruna-inactivity"                       │
-│  Cron: "0 2 * * *" (02:00 UTC)                                              │
-│  POST /api/admin/jobs/inactivity, header: X-Job-Secret: <APP_JOBS_SECRET>   │
-└───────────────────────────────┬──────────────────────────────────────────────┘
-                                ▼
-                    buruna-backend → RunInactivityUseCase (ADR-03)
+O que o diagrama não detalha:
 
-┌──────────────────────────────────────────────────────────────────────────────┐
-│  Pub/Sub (global) — tópico "password-reset-requests"                        │
-│  Publicado por buruna-backend (PubSubPublisher, REST, dentro da requisição)  │
-│  Subscription push "password-reset-push" — OIDC:                            │
-│    pubsub-push-invoker@buruna.iam.gserviceaccount.com                       │
-│  → POST https://buruna-backend-922749062176.us-east1.run.app                │
-│         /api/internal/pubsub/password-reset                                 │
-│    ack deadline: 30s · retenção de mensagem: 1h                             │
-└──────────────────────────────────────────────────────────────────────────────┘
-                    buruna-backend → ProcessPasswordResetRequestUseCase (ADR-42)
-
-┌──────────────────────────────────────────────────────────────────────────────┐
-│  GitHub Actions (push → main)                                                │
-│  1. google-github-actions/auth (Workload Identity Federation)                │
-│  2. docker build → docker push → Artifact Registry (us-east1)               │
-│  3. gcloud run deploy (buruna-backend / buruna-frontend)                     │
-└──────────────────────────────────────────────────────────────────────────────┘
-
-┌──────────────────────────────────────────────────────────────────────────────┐
-│  Secret Manager (us-east1) — injeta env vars no Cloud Run no deploy:         │
-│  DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, GCS_BUCKET_NAME,                 │
-│  RESEND_API_KEY, APP_JOBS_SECRET, HCAPTCHA_SECRET,                          │
-│  APP_PROXY_SECRET, APP_TRUSTED_PROXY_HOPS, APP_CORS_ALLOWED_ORIGIN,        │
-│  APP_PUBSUB_PASSWORD_RESET_TOPIC, APP_PUBSUB_PUSH_AUDIENCE,                │
-│  APP_PUBSUB_PUSH_SERVICE_ACCOUNT, …                                        │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
+- **Backend:** monolito modular com os contextos `identity`, `work`, `reading`,
+  `engagement`, `sourcing` e `admin`, mais `feedback` e `shared`
+  ([ARCHITECTURE.md](ARCHITECTURE.md)). Filtros, na ordem: `ProxySecretFilter` →
+  `RateLimitFilter` → `JwtFilter`. O nginx repassa qualquer método em `/api/`.
+- **Job `buruna-ingest`:** imagem própria (alvo `ingest` do Dockerfile, com o Chromium do
+  manga-downloader), 1 CPU e 4 GiB, até 24 h por execução, 1 nova tentativa, mesma rede e
+  mesma conta do backend.
+- **Caminhos no bucket:** `volumes/{workId}/{uuid}.pdf`, `chapters/{chapterId}/...` (páginas),
+  `chapter-sources/...` (arquivo enviado até a extração), `covers/{uuid}.{ext}` e
+  `pending/volumes/` e `pending/chapters/` (uploads ainda sem finalize, apagados em 1 dia).
+- **URLs assinadas:** PDF de volume 30 min, capa 1 h, páginas de capítulo por janela de 1 h,
+  upload 15 min (§3).
+- **Cloud Scheduler:** `buruna-inactivity` (`0 2 * * *` UTC, `POST /api/admin/jobs/inactivity`),
+  `buruna-storage-orphans` (`0 3 * * 0` UTC, `POST /api/admin/jobs/storage-orphans`) e
+  `buruna-sourcing-sync` (`0 */3 * * *`, chama a API do Cloud Run Jobs com a conta
+  `buruna-backend@`).
+- **Pub/Sub:** subscription push `password-reset-push`, autenticada por OIDC com
+  `pubsub-push-invoker@buruna.iam.gserviceaccount.com`, para
+  `/api/internal/pubsub/password-reset` (`ProcessPasswordResetRequestUseCase`, ADR-42); ack
+  de 30 s e retenção de 1 h.
+- **Deploy:** o GitHub Actions entra por Workload Identity Federation, builda o backend (alvo
+  `service`), o `buruna-ingest` (alvo `ingest`) e o frontend (com o build-arg
+  `VITE_HCAPTCHA_SITE_KEY`), manda as imagens para o Artifact Registry (us-east1), faz o
+  `gcloud run deploy` do backend, o `gcloud run jobs update` do Job e, por último, o deploy
+  do frontend.
+- **Segredos:** `DB_PASSWORD`, `JWT_SECRET`, `APP_JOBS_SECRET`, `HCAPTCHA_SECRET`,
+  `RESEND_API_KEY` e `APP_PROXY_SECRET` vêm do Secret Manager, e a chave do GCS é montada
+  como arquivo em `/secrets/gcs-sa-key.json`. Eles são ligados ao serviço e ao Job uma vez
+  (§7); o deploy só troca a imagem e preserva o que já está ligado. As demais variáveis são
+  valores comuns do serviço.
 
 ## 2. Resumo dos serviços
 
 | Serviço             | Produto GCP                          | Região             | Observação                          |
 |---------------------|---------------------------------------|--------------------|-------------------------------------|
-| Backend API         | Cloud Run                            | us-east1           | Stateless, escala para zero         |
+| Backend API         | Cloud Run                            | us-east1           | Stateless, 1 instância fixa (escalonamento manual), sem cold start |
 | Frontend SPA        | Cloud Run                            | us-east1           | nginx + build estático React        |
 | Banco de dados      | GCE e2-micro + Docker (PostgreSQL 16)| us-east1-b         | Free tier permanente                |
 | Arquivos PDF/capas  | GCS `buruna-files-catanio`           | southamerica-east1 | Latência baixa para usuários BR     |
-| Jobs agendados      | Cloud Scheduler                      | us-east1           | `buruna-inactivity` (diário, ADR-03), `buruna-storage-orphans` (semanal) e `buruna-sourcing-sync` (a cada 3 h, ADR-49) |
-| Ingest de capítulos | Cloud Run Job `buruna-ingest`        | us-east1           | Mesma imagem do backend, profile `ingest`; extrai as páginas dos capítulos enviados (ADR-48) |
+| Jobs agendados      | Cloud Scheduler                      | us-east1           | `buruna-inactivity` (diário, ADR-03), `buruna-storage-orphans` (semanal), `buruna-sourcing-sync` (a cada 3 h, ADR-49) e `buruna-db-backup` (diário) |
+| Backup do banco     | Cloud Run Job `buruna-db-backup` + Cloudflare R2 `buruna-backups` | us-east1 / R2 | `pg_dump` diário cifrado com age; 14 dias em `daily/`, 12 meses em `monthly/` (#202, §7) |
+| Ingest de capítulos | Cloud Run Job `buruna-ingest`        | us-east1           | Imagem `buruna-ingest` (alvo `ingest` do Dockerfile: o backend mais o Chromium do manga-downloader), profiles `prod,ingest`; extrai as páginas dos capítulos enviados e baixa os importados (ADR-48, ADR-54) |
 | Mensageria          | Pub/Sub                              | global             | Tópico `password-reset-requests` + push subscription `password-reset-push` (ADR-42) |
 | Imagens Docker      | Artifact Registry                    | us-east1           | Pipeline de CI/deploy               |
 | Secrets             | Secret Manager                       | us-east1           | Injetados no Cloud Run              |
@@ -99,7 +100,17 @@
 | E-mail              | Resend API                           | —                  | Domínio @buruna.com.br, DKIM/SPF/DMARC |
 | Monitoramento       | UptimeRobot                          | —                  | Alerta de downtime por e-mail       |
 | Domínio             | buruna.com.br (registro.br)          | —                  | TLS automático via Cloud Run        |
-| Documentação API    | SpringDoc OpenAPI 2.8                 | —                  | Swagger UI em /api/swagger-ui.html  |
+| Documentação API    | SpringDoc OpenAPI 3.1                 | —                  | Swagger UI em /api/swagger-ui.html  |
+
+**Backend com instância fixa** ([ADR-22](ARCHITECTURE.md#adr-22)): o serviço `buruna-backend`
+fica em escalonamento manual com 1 instância desde 2026-09-24, para a primeira requisição depois de um período
+ocioso não esperar a subida do Spring. É custo fixo: a instância fica ligada o tempo todo,
+mesmo sem tráfego. Nesse modo, o `maxScale` e o `minScale` da revisão não valem, e o
+`gcloud run deploy` do `deploy.yml` preserva o modo. Com uma instância só, o rate limit em
+memória (ADR-10) e o cache do `WindowedSignedUrls` (§3) valem para todo o tráfego. O frontend
+continua escalando a zero. Para conferir: `gcloud run services describe buruna-backend
+--region us-east1 --format='value(metadata.annotations)'` mostra `scalingMode=manual` e
+`manualInstanceCount=1`.
 
 Decisões e tradeoffs por trás de cada escolha de infra: Cloud Run separado por serviço
 ([ADR-22](ARCHITECTURE.md#adr-22)), PostgreSQL em GCE
@@ -113,16 +124,23 @@ e a migração do job de inatividade para o Cloud Scheduler
 
 ## 3. URLs assinadas do GCS (V4)
 
-| Tipo                    | Método HTTP | Expiração | Quem usa                       |
-|-------------------------|-------------|-----------|---------------------------------|
-| Leitura de PDF          | GET         | 30 min    | Leitor no browser               |
-| Leitura de capa privada | GET         | 1 hora    | Tela de coleção privada         |
-| Upload de volume        | PUT         | 15 min    | Frontend (PUT direto ao GCS)    |
+| Tipo                                   | Método HTTP | Expiração                    | Quem usa                         |
+|----------------------------------------|-------------|------------------------------|-----------------------------------|
+| Leitura de PDF de volume               | GET         | 30 min                       | Leitor no browser                 |
+| Páginas e arquivo de capítulo          | GET         | janela de 1 h (vale 1 a 2 h) | Leitor no browser                 |
+| Capa (pública ou privada)              | GET         | 1 hora                       | Listagens, detalhe, coleção       |
+| Upload de volume ou de capítulo        | PUT         | 15 min                       | Frontend (PUT direto ao GCS)      |
+
+As páginas de capítulo usam uma janela fixa (`WindowedSignedUrls`, ADR-07): quem reabre um
+capítulo na mesma janela recebe a mesma URL, e o navegador usa o cache. A URL vale até o fim
+da janela seguinte. O cache de URLs é por instância do Cloud Run.
 
 - URLs geradas pelo backend com credenciais de service account; o browser acessa o GCS
   diretamente, sem passar pelo backend.
 - Após expiração, o GCS retorna `403 Forbidden`.
 - O header `Authorization` **não** deve ser enviado ao GCS — quebraria a assinatura.
+- O PUT de upload assina `Content-Type` e `x-goog-content-length-range: 0,<limite>`: o
+  frontend precisa mandar os dois headers com os mesmos valores, ou o GCS recusa.
 - Decisão e tradeoffs: [ADR-07](ARCHITECTURE.md#adr-07) (bucket privado +
   URLs assinadas em vez de bucket público).
 
@@ -135,7 +153,7 @@ e a migração do job de inatividade para o Cloud Scheduler
 | `http://localhost:5173` / `http://localhost:3000` (dev)          | GET, POST, PUT, PATCH, DELETE, OPTIONS |
 | Valor de `APP_CORS_ALLOWED_ORIGIN` (produção: URL do Cloud Run)  | GET, POST, PUT, PATCH, DELETE, OPTIONS |
 
-`allowCredentials: true` — necessário para Authorization header.
+`allowCredentials: true` — necessário para o navegador mandar o cookie httpOnly do refresh token (`buruna_refresh`).
 
 **GCS Bucket** (`gcs-cors.json`):
 
@@ -143,7 +161,9 @@ e a migração do job de inatividade para o Cloud Scheduler
 |-------------------------------------------------------------|-----------------|---------|
 | `https://buruna.com.br`                                    | GET, PUT, HEAD | 3600s   |
 | `https://buruna-frontend-922749062176.us-east1.run.app`    | GET, PUT, HEAD | 3600s   |
-| `http://localhost`, `http://192.168.100.192` (teste local contra o bucket de prod) | GET, PUT, HEAD | 3600s   |
+
+O `gcs-cors-dev.json`, do bucket de dev, libera `http://localhost` e
+`http://192.168.100.192` para teste local.
 
 PUT necessário para upload direto; GET/HEAD para leitura de PDF pelo browser.
 `responseHeader` inclui `Range`/`Content-Range` (leitura parcial do PDF) e `x-goog-content-length-range`, que a Signed URL de upload
@@ -165,18 +185,23 @@ gcloud storage buckets update gs://<bucket> --lifecycle-file=gcs-lifecycle.json
 
 ## 5. Deploy manual (fallback)
 
-```bash
-# Backend
-cd backend
-docker build -t <artifact-registry-url>/buruna-backend:latest .
-docker push <artifact-registry-url>/buruna-backend:latest
-gcloud run deploy buruna-backend --image <artifact-registry-url>/buruna-backend:latest --region us-east1
+Os mesmos passos do `deploy.yml`, com `<REG>` = `us-east1-docker.pkg.dev/<PROJECT_ID>/buruna`:
 
-# Frontend
-cd frontend
-docker build -t <artifact-registry-url>/buruna-frontend:latest .
-docker push <artifact-registry-url>/buruna-frontend:latest
-gcloud run deploy buruna-frontend --image <artifact-registry-url>/buruna-frontend:latest --region us-east1
+```bash
+# Backend: o serviço e a imagem do Job saem do mesmo Dockerfile, com alvos diferentes
+cd backend
+docker build --target service -t <REG>/buruna-backend:latest .
+docker push <REG>/buruna-backend:latest
+docker build --target ingest -t <REG>/buruna-ingest:latest .
+docker push <REG>/buruna-ingest:latest
+gcloud run deploy buruna-backend --image <REG>/buruna-backend:latest --region us-east1
+gcloud run jobs update buruna-ingest --image <REG>/buruna-ingest:latest --region us-east1
+
+# Frontend: sem o build-arg, o captcha do cadastro sai sem chave
+cd ../frontend
+docker build --build-arg VITE_HCAPTCHA_SITE_KEY=<site key> -t <REG>/buruna-frontend:latest .
+docker push <REG>/buruna-frontend:latest
+gcloud run deploy buruna-frontend --image <REG>/buruna-frontend:latest --region us-east1
 ```
 
 Em uso normal, o deploy é automático via GitHub Actions no push para `main` — o fluxo
@@ -358,7 +383,7 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
   `deploy.yml` atualiza a imagem dele e o backend o dispara. A imagem é a `buruna-ingest` (alvo
   `ingest` do Dockerfile: a do backend mais o Chromium do manga-downloader, ADR-54), com
   as **mesmas variáveis, segredos e rede** do serviço `buruna-backend` (o Job sobe a aplicação
-  inteira e acessa o banco), mais `SPRING_PROFILES_ACTIVE=ingest`:
+  e acessa o banco), com `SPRING_PROFILES_ACTIVE=prod,ingest` (o backend usa `prod`):
 
   ```bash
   # copie --set-env-vars/--set-secrets/rede do serviço: gcloud run services describe buruna-backend --region us-east1
@@ -367,7 +392,7 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
     --service-account <SA_BACKEND> \
     --memory 4Gi --cpu 1 --task-timeout 86400 --max-retries 1 \
     --network default --subnet default --network-tags buruna-backend --vpc-egress private-ranges-only \
-    --set-env-vars SPRING_PROFILES_ACTIVE=ingest,<mesmas variáveis do backend> \
+    --set-env-vars '^;^SPRING_PROFILES_ACTIVE=prod,ingest;<mesmas variáveis do backend, separadas por ;>' \
     --set-secrets <mesmos segredos do backend>,/secrets/gcs-sa-key.json=buruna-gcs-sa-key:latest
   # o backend dispara o Job passando argumentos (override): precisa desta role no Job
   gcloud run jobs add-iam-policy-binding buruna-ingest --region us-east1 \
@@ -378,6 +403,13 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
   `/secrets/gcs-sa-key.json` (o `GCS_CREDENTIALS_PATH`), como no backend: sem ele o
   `GcsStorageClient` não sobe ("GCS credentials must be ServiceAccountCredentials") e toda
   execução falha. Copiar só as variáveis e os segredos em variável não traz esse volume.
+
+  O profile `ingest` (`application-ingest.yml`) sobe o Job sem Tomcat, sem Flyway e com pool
+  de 2 conexões (#205). Várias execuções rodam ao mesmo tempo, e o Postgres da VM aceita
+  `max_connections = 50` (conferido em 2026-12-08): com o pool padrão do Hikari (10), sete
+  execuções já derrubavam a subida com `too many clients already`. Quem migra o banco é o
+  serviço, e o `deploy.yml` faz o deploy do backend antes de atualizar a imagem do Job. Se
+  essa ordem mudar, a migration nova pode chegar depois da imagem do Job que já depende dela.
 
   No backend (e no Job), `APP_INGEST_JOB_NAME=projects/<projeto>/locations/us-east1/jobs/buruna-ingest`
   é **obrigatório** fora do profile `local` (`IngestJobConfig` falha no startup sem ele).
@@ -394,6 +426,76 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
   `APP_SOURCING_MANGA_DOWNLOADER_CONCURRENCY_PAGES` (4), `APP_SOURCING_MANGA_DOWNLOADER_LIST_TIMEOUT`
   (`PT2M`) e `APP_SOURCING_MANGA_DOWNLOADER_DOWNLOAD_TIMEOUT` (`PT20M`, abaixo dos 30 min do lease). A conta de deploy do GitHub Actions precisa poder atualizar
   o Job (`run.jobs.update`, coberto por `roles/run.developer`).
+
+- **Backup do banco: Cloud Run Job `buruna-db-backup`** (#202). Imagem em `ops/db-backup/`
+  (`postgres:16-alpine`, `age` e `rclone`). O `backup.sh` faz o `pg_dump`, confere com
+  `pg_restore --list` que o arquivo é legível, cifra com age e envia a
+  `r2:buruna-backups/daily/buruna-AAAA-MM-DD.dump.age`; no dia 1 do mês, também a `monthly/`.
+  Reexecutar no mesmo dia só sobrescreve o arquivo do dia. O `pg_dump` tem que ser da mesma
+  versão principal do servidor: ao subir o Postgres da VM, suba a tag do `Dockerfile` junto.
+
+  1. **Chave do age, na sua máquina:** `age-keygen -o buruna-backup.key`. A linha
+     `# public key: age1...` é o `AGE_RECIPIENT` (não é segredo). O arquivo fica no seu
+     gerenciador de senhas, nunca no GCP nem no repositório: sem ele não há restauração, e com
+     ele qualquer dump pode ser lido. O dump leva e-mails, hashes de senha e segredos de TOTP.
+  2. **R2, no painel da Cloudflare:** ative o R2, crie o bucket `buruna-backups` e, em
+     *Settings → Object lifecycle rules*, duas regras: prefixo `daily/` apagado depois de 14
+     dias e prefixo `monthly/` depois de 365. Em *Manage R2 API tokens*, crie um token
+     *Object Read & Write* restrito a esse bucket e guarde o Access Key ID, o Secret Access
+     Key e o endpoint `https://<account_id>.r2.cloudflarestorage.com`.
+  3. **Segredo e conta de serviço:**
+
+     ```bash
+     # cole o Secret Access Key e tecle Ctrl-D (assim ele não fica no histórico do shell)
+     gcloud secrets create buruna-r2-backup-secret --data-file=-
+     gcloud iam service-accounts create buruna-db-backup --display-name "Backup do banco"
+     for s in buruna-r2-backup-secret <segredo da senha do banco, o mesmo do DB_PASSWORD do backend>; do
+       gcloud secrets add-iam-policy-binding "$s" \
+         --member="serviceAccount:buruna-db-backup@<projeto>.iam.gserviceaccount.com" \
+         --role="roles/secretmanager.secretAccessor"
+     done
+     ```
+
+  4. **Primeira imagem e o Job** (depois disso o `deploy.yml` atualiza a imagem a cada deploy
+     na `main`; enquanto o Job não existir, o passo só deixa um aviso). `PGHOST` é o host do
+     `DB_URL` do backend (`gcloud run services describe buruna-backend --region us-east1`):
+
+     ```bash
+     docker build -t us-east1-docker.pkg.dev/<projeto>/buruna/buruna-db-backup:latest ops/db-backup
+     docker push us-east1-docker.pkg.dev/<projeto>/buruna/buruna-db-backup:latest
+     gcloud run jobs create buruna-db-backup --region us-east1 \
+       --image us-east1-docker.pkg.dev/<projeto>/buruna/buruna-db-backup:latest \
+       --service-account buruna-db-backup@<projeto>.iam.gserviceaccount.com \
+       --memory 512Mi --cpu 1 --task-timeout 1800 --max-retries 2 \
+       --network default --subnet default --network-tags buruna-backend --vpc-egress private-ranges-only \
+       --set-env-vars '^;^PGHOST=<host do DB_URL>;PGPORT=5432;PGDATABASE=buruna;PGUSER=<DB_USER do backend>;AGE_RECIPIENT=<age1...>;BACKUP_REMOTE=r2:buruna-backups;RCLONE_CONFIG_R2_TYPE=s3;RCLONE_CONFIG_R2_PROVIDER=Cloudflare;RCLONE_CONFIG_R2_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com;RCLONE_CONFIG_R2_ACCESS_KEY_ID=<Access Key ID do R2>' \
+       --set-secrets PGPASSWORD=<segredo da senha do banco>:latest,RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=buruna-r2-backup-secret:latest
+     gcloud run jobs execute buruna-db-backup --region us-east1 --wait
+     ```
+
+     A execução manual tem que terminar com sucesso e deixar o arquivo do dia em `daily/` no
+     painel do R2. Faça a restauração da §8 com ele antes de considerar o backup pronto.
+     O `/tmp` do Cloud Run fica em memória, e o dump e a cópia cifrada coexistem nele: com
+     512 MiB, o dump cabe até uns 200 MB (o log mostra `dump legível: N bytes`). Passando
+     disso, suba o `--memory`.
+  5. **Agendamento**, diário às 05:30 UTC (02:30 em Brasília). A conta do Scheduler é a mesma do
+     `buruna-sourcing-sync`:
+
+     ```bash
+     gcloud scheduler jobs create http buruna-db-backup --location us-east1 \
+       --schedule "30 5 * * *" --time-zone "Etc/UTC" \
+       --uri "https://run.googleapis.com/v2/projects/<projeto>/locations/us-east1/jobs/buruna-db-backup:run" \
+       --http-method POST \
+       --oauth-service-account-email <SA_SCHEDULER> \
+       --oauth-token-scope "https://www.googleapis.com/auth/cloud-platform"
+     gcloud run jobs add-iam-policy-binding buruna-db-backup --region us-east1 \
+       --member="serviceAccount:<SA_SCHEDULER>" --role="roles/run.invoker"
+     ```
+
+  6. **Alerta de falha:** em Cloud Monitoring → Alerting, uma política sobre a métrica
+     `run.googleapis.com/job/completed_execution_count` filtrada por
+     `job_name = buruna-db-backup` e `result = failed`, disparando acima de 0, com um canal de
+     e-mail. Backup que falha em silêncio é o mesmo que não ter backup.
 
 Não são necessários para rodar local — o profile `local` usa `LocalStorageClient`
 (filesystem) em vez do GCS real. Ver [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -423,14 +525,30 @@ limpeza de imagens já é automática (abaixo).
 
 ### Saúde e desempenho
 
-- Erros do mês no backend e no Job:
-  `gcloud logging read 'severity>=ERROR AND resource.type=("cloud_run_revision" OR "cloud_run_job")' --freshness=30d --format="value(textPayload)" | grep -vE '^\s+(at |\.\.\. )|^\s*$' | cut -c1-140 | sort | uniq -c | sort -rn | head`
-  (o `grep` tira as linhas do stack trace). Erro que se repete vira issue; para a data, rode
-  de novo com `--format="value(timestamp,textPayload)"` e um trecho da mensagem no filtro.
+- Erros do mês no backend e no Job, agrupados por dia, origem e primeira linha da mensagem.
+  Os logs da aplicação saem em texto puro e o Cloud Logging os grava **sem severidade**, então
+  um filtro por `severity>=ERROR` não os enxerga: a busca é pelo texto ` ERROR ` no stdout. O
+  stack trace vem inteiro na mesma entrada, e o script mostra só a primeira linha:
+
+  ```bash
+  gcloud logging read 'resource.type=("cloud_run_revision" OR "cloud_run_job") AND logName:"stdout" AND textPayload:" ERROR "' \
+    --freshness=30d --limit=500 --format=json | python3 -c '
+  import json, sys, re, collections
+  c = collections.Counter()
+  for e in json.load(sys.stdin):
+      first = e.get("textPayload", "").split("\n")[0]
+      msg = re.sub(r"^.*?ERROR \d+ --- \[[^]]*\] *", "", first)[:110]
+      c[(e["timestamp"][:10], e["resource"]["type"].replace("cloud_run_", ""), msg)] += 1
+  for (d, t, m), n in sorted(c.items(), reverse=True): print(n, d, t, m)'
+  ```
+
+  Erro que se repete vira issue. Os 5xx aparecem à parte, nos logs de requisição
+  (`logName:"requests" AND severity>=ERROR`). Na v3 os logs saem em JSON com severidade, e
+  isto vira alerta (REDESIGN, *Observabilidade*).
 - Métricas do `buruna-backend` (Cloud Run → Métricas): latência p95, memória perto do
   limite e partidas a frio. Ajuste memória e CPU se faltar ou sobrar.
 - Jobs do Cloud Scheduler (`buruna-inactivity`, `buruna-sourcing-sync`,
-  `buruna-storage-orphans`) ativos e sem erro na última tentativa:
+  `buruna-storage-orphans`, `buruna-db-backup`) ativos e sem erro na última tentativa:
   `gcloud scheduler jobs list --location=us-east1 --format="table(name.basename(),state,lastAttemptTime,status.code)"`.
 - Execuções do `buruna-ingest` com falha:
   `gcloud run jobs executions list --job buruna-ingest --region us-east1 --limit 30`.
@@ -439,18 +557,30 @@ limpeza de imagens já é automática (abaixo).
 ### Banco (PostgreSQL na VM e2-micro, [ADR-23](ARCHITECTURE.md#adr-23))
 
 - Disco livre da VM (`df -h` por SSH).
-- Backup: o ADR-23 deixa o backup na mão (`pg_dump`). Confira que há um dump recente
-  guardado fora da VM.
+- Backup (§7): o arquivo mais recente em `daily/` do bucket `buruna-backups` tem no máximo um
+  dia, e `monthly/` tem o do dia 1. O alerta pega a execução que falha, mas não o Scheduler
+  parado.
 - Tabelas que mais crescem e tuplas mortas (o autovacuum está dando conta?):
   `SELECT relname, pg_size_pretty(pg_total_relation_size(relid)), n_dead_tup FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 10;`
 - **(trimestral)** Restaurar o último dump num Postgres local e subir o backend contra ele
-  (backup que nunca foi restaurado não está comprovado).
+  (backup que nunca foi restaurado não está comprovado). Baixe o arquivo do dia pelo painel do
+  R2 e, com a chave privada do age:
+
+  ```bash
+  age --decrypt -i buruna-backup.key -o buruna.dump buruna-AAAA-MM-DD.dump.age
+  docker run -d --rm --name buruna-restore -e POSTGRES_PASSWORD=restore -p 5434:5432 postgres:16
+  docker cp buruna.dump buruna-restore:/tmp/buruna.dump
+  docker exec buruna-restore pg_restore -U postgres -d postgres --no-owner --no-privileges /tmp/buruna.dump
+  ```
+
+  Confira a contagem de `users` e `works` contra a produção, suba o backend apontando
+  `DB_URL` para `localhost:5434` e apague o `buruna.dump` decifrado ao terminar.
 - **(trimestral)** Patch do PostgreSQL 16 (imagem Docker) e atualização do sistema da VM.
 
 ### Dependências e segurança
 
-- PRs abertos do Dependabot. Ele só cobre a imagem Docker do backend (o que inclui o
-  manga-downloader): npm e Maven ficam com `npm outdated` (em `frontend/`) e
+- PRs abertos do Dependabot. Ele só acompanha a imagem do manga-downloader no Dockerfile do
+  backend; as imagens base, o npm e o Maven ficam à mão, com `npm outdated` (em `frontend/`) e
   `./mvnw versions:display-dependency-updates` (em `backend/`).
 - `npm audit --omit=dev` em `frontend/` e a aba Security do GitHub.
 - **(trimestral)** Revisões antigas do Cloud Run: as que apontam para imagens já apagadas
