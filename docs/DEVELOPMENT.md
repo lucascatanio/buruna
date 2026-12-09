@@ -174,4 +174,6 @@ Convenções de teste (pirâmide, AAA, nomenclatura): [TESTING.md](TESTING.md).
 - **Rodar o Job como em produção**, para depurar o modo `ingest`: suba o jar com
   `-Dspring-boot.run.profiles=local,ingest` e o argumento do modo, por exemplo
   `--sourcing.run=true` (rodada), `--sourcing.sync=true` (sync) ou
-  `--ingest.chapter-id=<id>` (capítulo enviado). O processo faz o trabalho e encerra.
+  `--ingest.chapter-id=<id>` (capítulo enviado). O processo faz o trabalho e encerra. O
+  profile `ingest` não roda o Flyway, então o banco já tem que estar migrado: suba o backend
+  normal uma vez antes.

@@ -142,9 +142,10 @@ ArchUnitNET cobre o que referência de projeto não pega (tipo de outro módulo 
 
 **O host do Job sobe só o que usa.** O `Program.cs` do `Buruna.Ingest` registra Catalog,
 Sourcing e Shared, sem Kestrel, sem rodar migração (quem migra é o deploy da API) e com um pool
-de 1 ou 2 conexões. Na v2, cada execução do Job sobe o backend inteiro, com Tomcat, Flyway e
+de 1 ou 2 conexões. Na v2, cada execução do Job subia o backend inteiro, com Tomcat, Flyway e
 um pool de 10 conexões. Em 15/11/2026, sete execuções simultâneas esgotaram as conexões da
-e2-micro e duas falharam com `too many clients already`. A imagem do Job continua levando o
+e2-micro e duas falharam com `too many clients already`; a #205 tirou o Tomcat e o
+Flyway do profile `ingest` e baixou o pool para 2. A imagem do Job continua levando o
 manga-downloader e o Chromium. O spike (#192) prova o host enxuto.
 
 ### 4.3 Regras que atravessam da constituição atual
