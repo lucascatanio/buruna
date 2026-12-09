@@ -373,7 +373,7 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
   `deploy.yml` atualiza a imagem dele e o backend o dispara. A imagem é a `buruna-ingest` (alvo
   `ingest` do Dockerfile: a do backend mais o Chromium do manga-downloader, ADR-54), com
   as **mesmas variáveis, segredos e rede** do serviço `buruna-backend` (o Job sobe a aplicação
-  inteira e acessa o banco), com `SPRING_PROFILES_ACTIVE=prod,ingest` (o backend usa `prod`):
+  e acessa o banco), com `SPRING_PROFILES_ACTIVE=prod,ingest` (o backend usa `prod`):
 
   ```bash
   # copie --set-env-vars/--set-secrets/rede do serviço: gcloud run services describe buruna-backend --region us-east1
@@ -393,6 +393,13 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
   `/secrets/gcs-sa-key.json` (o `GCS_CREDENTIALS_PATH`), como no backend: sem ele o
   `GcsStorageClient` não sobe ("GCS credentials must be ServiceAccountCredentials") e toda
   execução falha. Copiar só as variáveis e os segredos em variável não traz esse volume.
+
+  O profile `ingest` (`application-ingest.yml`) sobe o Job sem Tomcat, sem Flyway e com pool
+  de 2 conexões (#205). Várias execuções rodam ao mesmo tempo, e o Postgres da VM aceita
+  `max_connections = 50` (conferido em 2026-12-08): com o pool padrão do Hikari (10), sete
+  execuções já derrubavam a subida com `too many clients already`. Quem migra o banco é o
+  serviço, e o `deploy.yml` faz o deploy do backend antes de atualizar a imagem do Job. Se
+  essa ordem mudar, a migration nova pode chegar depois da imagem do Job que já depende dela.
 
   No backend (e no Job), `APP_INGEST_JOB_NAME=projects/<projeto>/locations/us-east1/jobs/buruna-ingest`
   é **obrigatório** fora do profile `local` (`IngestJobConfig` falha no startup sem ele).

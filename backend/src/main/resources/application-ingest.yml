@@ -1,0 +1,14 @@
+# Profile do Cloud Run Job buruna-ingest (ADR-48), ativo junto com "prod". O Job usa o mesmo jar
+# do backend, mas só processa um capítulo e encerra. Várias execuções podem rodar ao mesmo tempo,
+# e cada uma abre o próprio pool contra o max_connections da VM do banco (#205, docs/DEPLOYMENT.md).
+spring:
+  main:
+    # o Job não atende HTTP: sem Tomcat
+    web-application-type: none
+  datasource:
+    hikari:
+      # uma execução processa um capítulo por vez
+      maximum-pool-size: 2
+  flyway:
+    # quem migra é o serviço: o deploy.yml atualiza o backend antes da imagem do Job
+    enabled: false
