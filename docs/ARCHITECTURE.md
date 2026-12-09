@@ -544,7 +544,7 @@ projeto todo, vira uma linha aqui (com a spec como origem) ou uma emenda da cons
 | <a id="adr-19"></a>ADR-19 | pdfjs-dist na v4, não na v5 | Vigente |
 | <a id="adr-20"></a>ADR-20 | Worker do pdf.js servido pelo próprio frontend, sem CDN | Vigente |
 | <a id="adr-21"></a>ADR-21 | Progresso por volume | Substituída pela ADR-44 para capítulos: progresso por capítulo (página, ou CFI e percentual no EPUB, lido a partir de 99%); volume só no legado |
-| <a id="adr-22"></a>ADR-22 | Frontend e backend em serviços Cloud Run separados (escala a zero) | Vigente |
+| <a id="adr-22"></a>ADR-22 | Frontend e backend em serviços Cloud Run separados; o frontend escala a zero e o backend fica com 1 instância fixa, sem cold start | Vigente (backend escalava a zero até 2026-09-24) |
 | <a id="adr-23"></a>ADR-23 | PostgreSQL 16 em Docker numa GCE e2-micro (free tier), acesso por Direct VPC egress | Vigente; backup diário cifrado para o R2 pelo Job `buruna-db-backup` desde a #202 (antes, `pg_dump` à mão) |
 | <a id="adr-24"></a>ADR-24 | Upload em duas fases: URL assinada de PUT direto ao GCS, depois finalize no backend | Vigente (endurecida pela ADR-40) |
 | <a id="adr-25"></a>ADR-25 | Hash do arquivo pelo MD5 dos metadados do GCS, sem baixar | Vigente |
