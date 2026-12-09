@@ -86,7 +86,7 @@ O que o diagrama não detalha:
 
 | Serviço             | Produto GCP                          | Região             | Observação                          |
 |---------------------|---------------------------------------|--------------------|-------------------------------------|
-| Backend API         | Cloud Run                            | us-east1           | Stateless, escala para zero         |
+| Backend API         | Cloud Run                            | us-east1           | Stateless, 1 instância fixa (escalonamento manual), sem cold start |
 | Frontend SPA        | Cloud Run                            | us-east1           | nginx + build estático React        |
 | Banco de dados      | GCE e2-micro + Docker (PostgreSQL 16)| us-east1-b         | Free tier permanente                |
 | Arquivos PDF/capas  | GCS `buruna-files-catanio`           | southamerica-east1 | Latência baixa para usuários BR     |
@@ -101,6 +101,16 @@ O que o diagrama não detalha:
 | Monitoramento       | UptimeRobot                          | —                  | Alerta de downtime por e-mail       |
 | Domínio             | buruna.com.br (registro.br)          | —                  | TLS automático via Cloud Run        |
 | Documentação API    | SpringDoc OpenAPI 3.1                 | —                  | Swagger UI em /api/swagger-ui.html  |
+
+**Backend com instância fixa** ([ADR-22](ARCHITECTURE.md#adr-22)): o serviço `buruna-backend`
+fica em escalonamento manual com 1 instância desde 2026-09-24, para a primeira requisição depois de um período
+ocioso não esperar a subida do Spring. É custo fixo: a instância fica ligada o tempo todo,
+mesmo sem tráfego. Nesse modo, o `maxScale` e o `minScale` da revisão não valem, e o
+`gcloud run deploy` do `deploy.yml` preserva o modo. Com uma instância só, o rate limit em
+memória (ADR-10) e o cache do `WindowedSignedUrls` (§3) valem para todo o tráfego. O frontend
+continua escalando a zero. Para conferir: `gcloud run services describe buruna-backend
+--region us-east1 --format='value(metadata.annotations)'` mostra `scalingMode=manual` e
+`manualInstanceCount=1`.
 
 Decisões e tradeoffs por trás de cada escolha de infra: Cloud Run separado por serviço
 ([ADR-22](ARCHITECTURE.md#adr-22)), PostgreSQL em GCE
