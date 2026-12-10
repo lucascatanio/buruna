@@ -211,7 +211,7 @@ Executado no release `dev` → `main`. As mutações do `gcloud` ficam com o usu
   - Anotar a revisão atual do serviço (`gcloud run services describe buruna-backend --region us-east1 --format='value(status.latestReadyRevisionName)'`) e a imagem atual do Job (`gcloud run jobs describe buruna-ingest --region us-east1 --format='value(spec.template.spec.template.spec.containers[0].image)'`), para a volta (SC-006).
   - Depois do deploy, executar os passos P1–P10 do [quickstart.md](quickstart.md) e registrar o resultado na seção "Depois do deploy" de `specs/003-migrar-spring-boot-4/validation.md`.
   - O `gcloud scheduler jobs run …` (P6) e a volta de revisão, se for preciso, ficam com o usuário.
-- [ ] T036 Uma semana depois do deploy, conferir o P10 (erros do Cloud Run e feedback) e fechar a #124 se não houver nada atribuível à migração (SC-005)
+- [X] T036 Uma semana depois do deploy, conferir o P10 (erros do Cloud Run e feedback) e fechar a #124 se não houver nada atribuível à migração (SC-005)
 
 ---
 
