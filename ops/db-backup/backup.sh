@@ -3,7 +3,8 @@
 #
 # Faz o pg_dump, confere que o arquivo é legível, cifra com age e envia para
 # <BACKUP_REMOTE>/daily/AAAA-MM-DD.dump.age. No dia 1 do mês, envia também para monthly/.
-# As regras de ciclo de vida do bucket apagam daily/ em 14 dias e monthly/ em 365.
+# As regras de ciclo de vida do bucket apagam daily/ em 14 dias e monthly/ em 90, e o bucket
+# lock impede apagar ou sobrescrever antes disso: rodar de novo no mesmo dia falha no envio.
 #
 # Variáveis:
 #   PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD  conexão (libpq)
