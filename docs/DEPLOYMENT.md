@@ -91,7 +91,7 @@ O que o diagrama não detalha:
 | Banco de dados      | GCE e2-micro + Docker (PostgreSQL 16)| us-east1-b         | Free tier permanente                |
 | Arquivos PDF/capas  | GCS `buruna-files-catanio`           | southamerica-east1 | Latência baixa para usuários BR     |
 | Jobs agendados      | Cloud Scheduler                      | us-east1           | `buruna-inactivity` (diário, ADR-03), `buruna-storage-orphans` (semanal), `buruna-sourcing-sync` (a cada 3 h, ADR-49) e `buruna-db-backup` (diário) |
-| Backup do banco     | Cloud Run Job `buruna-db-backup` + Cloudflare R2 `buruna-backups` | us-east1 / R2 | `pg_dump` diário cifrado com age; 14 dias em `daily/`, 12 meses em `monthly/` (#202, §7) |
+| Backup do banco     | Cloud Run Job `buruna-db-backup` + Cloudflare R2 `buruna-backups` | us-east1 / R2 | `pg_dump` diário cifrado com age; 14 dias em `daily/`, 90 dias em `monthly/`, travados contra exclusão pelo mesmo prazo (#202, §7) |
 | Ingest de capítulos | Cloud Run Job `buruna-ingest`        | us-east1           | Imagem `buruna-ingest` (alvo `ingest` do Dockerfile: o backend mais o Chromium do manga-downloader), profiles `prod,ingest`; extrai as páginas dos capítulos enviados e baixa os importados (ADR-48, ADR-54) |
 | Mensageria          | Pub/Sub                              | global             | Tópico `password-reset-requests` + push subscription `password-reset-push` (ADR-42) |
 | Imagens Docker      | Artifact Registry                    | us-east1           | Pipeline de CI/deploy               |
@@ -431,23 +431,48 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
   (`postgres:16-alpine`, `age` e `rclone`). O `backup.sh` faz o `pg_dump`, confere com
   `pg_restore --list` que o arquivo é legível, cifra com age e envia a
   `r2:buruna-backups/daily/buruna-AAAA-MM-DD.dump.age`; no dia 1 do mês, também a `monthly/`.
-  Reexecutar no mesmo dia só sobrescreve o arquivo do dia. O `pg_dump` tem que ser da mesma
-  versão principal do servidor: ao subir o Postgres da VM, suba a tag do `Dockerfile` junto.
+  O bucket lock não deixa sobrescrever o arquivo do dia: reexecutar no mesmo dia falha no
+  envio e dispara o alerta. Para testar de novo no mesmo dia, mande para outro prefixo, que não
+  tem lock nem ciclo de vida, e apague-o depois pelo painel:
+  `gcloud run jobs execute buruna-db-backup --region us-east1 --wait --update-env-vars BACKUP_REMOTE=r2:buruna-backups/teste`.
+  O `pg_dump` tem que ser da mesma versão principal do servidor: ao subir o Postgres da VM,
+  suba a tag do `Dockerfile` junto.
 
   1. **Chave do age, na sua máquina:** `age-keygen -o buruna-backup.key`. A linha
-     `# public key: age1...` é o `AGE_RECIPIENT` (não é segredo). O arquivo fica no seu
-     gerenciador de senhas, nunca no GCP nem no repositório: sem ele não há restauração, e com
-     ele qualquer dump pode ser lido. O dump leva e-mails, hashes de senha e segredos de TOTP.
+     `# public key: age1...` é o `AGE_RECIPIENT` (não é segredo). As três linhas do arquivo vão
+     para uma nota segura do gerenciador de senhas, nunca para o GCP nem para o repositório:
+     sem a chave privada (`AGE-SECRET-KEY-...`) não há restauração, e com ela qualquer dump
+     pode ser lido. O dump leva e-mails, hashes de senha e segredos de TOTP. Antes de apagar o
+     arquivo, confira que a chave guardada gera a mesma chave pública:
+
+     ```bash
+     printf 'Chave privada (do gerenciador de senhas): '; read -rs K; echo
+     printf '%s\n' "$K" | age-keygen -y; unset K   # tem que sair igual à linha de baixo
+     age-keygen -y buruna-backup.key && shred -u buruna-backup.key
+     ```
+
+     Não abra o arquivo num editor com assistente de IA: o trecho selecionado vai junto para o
+     assistente. Copiar a chave deixa uma cópia no histórico da área de transferência
+     (no KDE, limpe o do Klipper).
   2. **R2, no painel da Cloudflare:** ative o R2, crie o bucket `buruna-backups` e, em
-     *Settings → Object lifecycle rules*, duas regras: prefixo `daily/` apagado depois de 14
-     dias e prefixo `monthly/` depois de 365. Em *Manage R2 API tokens*, crie um token
-     *Object Read & Write* restrito a esse bucket e guarde o Access Key ID, o Secret Access
-     Key e o endpoint `https://<account_id>.r2.cloudflarestorage.com`.
+     *Settings*:
+     - *Object lifecycle rules*: prefixo `daily/` apagado depois de 14 dias e prefixo
+       `monthly/` depois de 90;
+     - *Bucket lock rules*: prefixo `daily/` travado por 14 dias e `monthly/` por 90. O
+       formulário vem com retenção indefinida: troque para dias. Com isso, nem um token vazado
+       consegue apagar ou sobrescrever os dumps antes do prazo.
+
+     Em *Manage R2 API tokens*, crie um token *Object Read & Write* restrito a esse bucket e
+     guarde no gerenciador de senhas o Access Key ID, o Secret Access Key e o endpoint
+     `https://<account_id>.r2.cloudflarestorage.com`. O painel só mostra esses valores uma vez.
   3. **Segredo e conta de serviço:**
 
      ```bash
-     # cole o Secret Access Key e tecle Ctrl-D (assim ele não fica no histórico do shell)
-     gcloud secrets create buruna-r2-backup-secret --data-file=-
+     # o read não mostra o que você cola nem grava no histórico do shell; o printf não deixa
+     # quebra de linha no fim do segredo, que estragaria a assinatura do R2
+     printf 'Secret Access Key: '; read -rs R2_SECRET; echo
+     printf '%s' "$R2_SECRET" | gcloud secrets create buruna-r2-backup-secret --data-file=-
+     unset R2_SECRET
      gcloud iam service-accounts create buruna-db-backup --display-name "Backup do banco"
      for s in buruna-r2-backup-secret <segredo da senha do banco, o mesmo do DB_PASSWORD do backend>; do
        gcloud secrets add-iam-policy-binding "$s" \
@@ -571,10 +596,12 @@ limpeza de imagens já é automática (abaixo).
   `SELECT relname, pg_size_pretty(pg_total_relation_size(relid)), n_dead_tup FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 10;`
 - **(trimestral)** Restaurar o último dump num Postgres local e subir o backend contra ele
   (backup que nunca foi restaurado não está comprovado). Baixe o arquivo do dia pelo painel do
-  R2 e, com a chave privada do age:
+  R2 (ele chega com o prefixo no nome: `daily_buruna-AAAA-MM-DD.dump.age`) e decifre com a
+  chave privada copiada do gerenciador de senhas, sem gravá-la em arquivo:
 
   ```bash
-  age --decrypt -i buruna-backup.key -o buruna.dump buruna-AAAA-MM-DD.dump.age
+  printf 'Chave privada do age: '; read -rs K; echo
+  age --decrypt -i <(printf '%s\n' "$K") -o buruna.dump daily_buruna-AAAA-MM-DD.dump.age; unset K
   docker run -d --rm --name buruna-restore -e POSTGRES_PASSWORD=restore -p 5434:5432 postgres:16
   docker cp buruna.dump buruna-restore:/tmp/buruna.dump
   docker exec buruna-restore pg_restore -U postgres -d postgres --no-owner --no-privileges /tmp/buruna.dump
