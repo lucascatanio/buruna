@@ -526,18 +526,23 @@ limpeza de imagens já é automática (abaixo).
 ### Saúde e desempenho
 
 - Erros do mês no backend e no Job, agrupados por dia, origem e primeira linha da mensagem.
-  Os logs da aplicação saem em texto puro e o Cloud Logging os grava **sem severidade**, então
-  um filtro por `severity>=ERROR` não os enxerga: a busca é pelo texto ` ERROR ` no stdout. O
-  stack trace vem inteiro na mesma entrada, e o script mostra só a primeira linha:
+  São duas fontes, e a consulta junta as duas:
+  - **aplicação:** os logs saem em texto puro e o Cloud Logging os grava **sem severidade**, então
+    um filtro por `severity>=ERROR` não os enxerga. A busca é pelo texto ` ERROR ` no stdout, e o
+    stack trace vem inteiro na mesma entrada;
+  - **plataforma:** o Cloud Run grava com severidade os erros que a aplicação não vê. Exemplos:
+    instância morta por falta de memória (`Memory limit of 512 MiB exceeded`, em `varlog/system`)
+    e execução de Job com falha (`cloudaudit.googleapis.com/system_event`). Ficaram de fora da
+    consulta só com stdout, e um estouro de memória em 2026-11-27 passou despercebido assim.
 
   ```bash
-  gcloud logging read 'resource.type=("cloud_run_revision" OR "cloud_run_job") AND logName:"stdout" AND textPayload:" ERROR "' \
+  gcloud logging read 'resource.type=("cloud_run_revision" OR "cloud_run_job") AND ((logName:"stdout" AND textPayload:" ERROR ") OR (severity>=ERROR AND NOT logName:"stdout" AND NOT logName:"stderr" AND NOT logName:"requests"))' \
     --freshness=30d --limit=500 --format=json | python3 -c '
   import json, sys, re, collections
   c = collections.Counter()
   for e in json.load(sys.stdin):
-      first = e.get("textPayload", "").split("\n")[0]
-      msg = re.sub(r"^.*?ERROR \d+ --- \[[^]]*\] *", "", first)[:110]
+      text = e.get("textPayload") or e.get("protoPayload", {}).get("status", {}).get("message", "")
+      msg = re.sub(r"^.*?ERROR \d+ --- \[[^]]*\] *", "", text.split("\n")[0])[:110]
       c[(e["timestamp"][:10], e["resource"]["type"].replace("cloud_run_", ""), msg)] += 1
   for (d, t, m), n in sorted(c.items(), reverse=True): print(n, d, t, m)'
   ```
@@ -546,7 +551,9 @@ limpeza de imagens já é automática (abaixo).
   (`logName:"requests" AND severity>=ERROR`). Na v3 os logs saem em JSON com severidade, e
   isto vira alerta (REDESIGN, *Observabilidade*).
 - Métricas do `buruna-backend` (Cloud Run → Métricas): latência p95, memória perto do
-  limite e partidas a frio. Ajuste memória e CPU se faltar ou sobrar.
+  limite e partidas a frio. Ajuste memória e CPU se faltar ou sobrar. Olhe a memória **por
+  dia** no mês, não só o valor de agora: com a instância fixa, um crescimento lento só aparece
+  na curva.
 - Jobs do Cloud Scheduler (`buruna-inactivity`, `buruna-sourcing-sync`,
   `buruna-storage-orphans`, `buruna-db-backup`) ativos e sem erro na última tentativa:
   `gcloud scheduler jobs list --location=us-east1 --format="table(name.basename(),state,lastAttemptTime,status.code)"`.
