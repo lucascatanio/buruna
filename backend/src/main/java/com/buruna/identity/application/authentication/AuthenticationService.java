@@ -61,12 +61,7 @@ public class AuthenticationService {
             throw new BadCredentialsException("Invalid credentials");
         }
 
-        if (user.getStatus() == UserStatus.PENDING) {
-            throw new UserNotActiveException("Your account is pending approval");
-        }
-        if (user.getStatus() == UserStatus.INACTIVE) {
-            throw new UserNotActiveException("Your account has been deactivated");
-        }
+        assertCanLogIn(user);
 
         if (user.isTotpEnabled()) {
             String tempToken = tokenService.generateTempToken(user);
@@ -89,8 +84,22 @@ public class AuthenticationService {
         }
 
         totpService.verify(user, request.totpCode());
+        // O status pode ter mudado nos minutos entre a senha e o código.
+        assertCanLogIn(user);
 
         return issueTokens(user);
+    }
+
+    private static void assertCanLogIn(User user) {
+        if (user.getStatus() == UserStatus.PENDING) {
+            throw new UserNotActiveException("Your account is pending approval");
+        }
+        if (user.getStatus() == UserStatus.INACTIVE) {
+            throw new UserNotActiveException("Your account has been deactivated");
+        }
+        if (!user.canAuthenticate()) {
+            throw new UserNotActiveException("Your account is not active");
+        }
     }
 
     private LoginResponse issueTokens(User user) {
