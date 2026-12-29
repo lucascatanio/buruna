@@ -814,6 +814,27 @@ class IdentityIntegrationTest {
     }
 
     @Test
+    void shouldReturn403_whenUserDeactivatedBetweenPasswordAndTotpSteps() throws Exception {
+        // O tempToken vale 5 minutos: quem for desativado entre a senha e o código
+        // não pode receber tokens no segundo passo.
+        String secret = enableTotp(activeUser);
+        MvcResult loginResult = login("active@id.test", KNOWN_PASSWORD);
+        String tempToken = body(loginResult).get("tempToken").asString();
+
+        User user = userRepository.findById(activeUser.getId()).orElseThrow();
+        user.deactivate();
+        userRepository.save(user);
+
+        MvcResult result = mockMvc.perform(post("/auth/2fa/authenticate")
+                        .contentType(JSON)
+                        .content("""
+                                {"tempToken":"%s","totpCode":"%s"}""".formatted(tempToken, currentTotpCode(secret))))
+                .andExpect(status().isForbidden())
+                .andReturn();
+        assertThat(result.getResponse().getHeader("Set-Cookie")).isNull();
+    }
+
+    @Test
     void twoFA_authenticate_fifthInvalidAttempt_locksAndRejectsCorrectCodeWith429() throws Exception {
         String secret = enableTotp(activeUser);
         MvcResult loginResult = login("active@id.test", KNOWN_PASSWORD);
