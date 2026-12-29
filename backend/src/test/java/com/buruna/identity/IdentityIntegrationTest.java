@@ -1,6 +1,7 @@
 package com.buruna.identity;
 
 import com.buruna.identity.application.authentication.TokenHash;
+import com.buruna.identity.application.authentication.TokenService;
 import com.buruna.identity.domain.PasswordResetToken;
 import com.buruna.identity.domain.RefreshToken;
 import com.buruna.identity.persistence.PasswordResetTokenRepository;
@@ -34,6 +35,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -43,6 +45,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -56,6 +60,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -112,6 +117,9 @@ class IdentityIntegrationTest {
     @Autowired RefreshTokenRepository refreshTokenRepository;
     @Autowired PasswordResetTokenRepository passwordResetTokenRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired TokenService tokenService;
+    @Autowired PlatformTransactionManager transactionManager;
+    @Autowired JdbcTemplate jdbcTemplate;
 
     User admin;
     User activeUser;
@@ -488,6 +496,47 @@ class IdentityIntegrationTest {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void shouldReturn204_whenLoggingOutWithAlreadyDeletedRefreshToken() throws Exception {
+        String rawToken = loginAndGetRefreshToken("active@id.test");
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/auth/logout")
+                            .with(auth(activeUser))
+                            .cookie(new Cookie(REFRESH_COOKIE, rawToken)))
+                    .andExpect(status().isNoContent());
+        }
+    }
+
+    // A corrida da #125: outra transação apaga o token entre a leitura e o flush desta.
+    // O DELETE por JDBC, na mesma conexão e antes do commit, faz o papel dela.
+
+    @Test
+    void shouldNotFail_whenRefreshTokenIsDeletedConcurrentlyDuringLogout() throws Exception {
+        String rawToken = loginAndGetRefreshToken("active@id.test");
+        String tokenHash = TokenHash.sha256Hex(rawToken);
+
+        assertThatCode(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            tokenService.deleteRefreshToken(rawToken);
+            jdbcTemplate.update("DELETE FROM refresh_tokens WHERE token = ?", tokenHash);
+        })).doesNotThrowAnyException();
+
+        assertThat(refreshTokenRepository.findByToken(tokenHash)).isEmpty();
+    }
+
+    @Test
+    void shouldNotFail_whenRefreshTokenIsDeletedConcurrentlyDuringRefresh() throws Exception {
+        String rawToken = loginAndGetRefreshToken("active@id.test");
+        String tokenHash = TokenHash.sha256Hex(rawToken);
+
+        assertThatCode(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            tokenService.validateAndRotateRefreshToken(rawToken);
+            jdbcTemplate.update("DELETE FROM refresh_tokens WHERE token = ?", tokenHash);
+        })).doesNotThrowAnyException();
+
+        assertThat(refreshTokenRepository.findByToken(tokenHash)).isEmpty();
+    }
+
     // ══════════════════════════════════════════════════════════════════════════
     //  Delete account — DELETE /auth/account
     // ══════════════════════════════════════════════════════════════════════════
@@ -811,6 +860,27 @@ class IdentityIntegrationTest {
                         .content("""
                                 {"tempToken":"%s","totpCode":"%s"}""".formatted(tempToken, code)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldReturn403_whenUserDeactivatedBetweenPasswordAndTotpSteps() throws Exception {
+        // O tempToken vale 5 minutos: quem for desativado entre a senha e o código
+        // não pode receber tokens no segundo passo.
+        String secret = enableTotp(activeUser);
+        MvcResult loginResult = login("active@id.test", KNOWN_PASSWORD);
+        String tempToken = body(loginResult).get("tempToken").asString();
+
+        User user = userRepository.findById(activeUser.getId()).orElseThrow();
+        user.deactivate();
+        userRepository.save(user);
+
+        MvcResult result = mockMvc.perform(post("/auth/2fa/authenticate")
+                        .contentType(JSON)
+                        .content("""
+                                {"tempToken":"%s","totpCode":"%s"}""".formatted(tempToken, currentTotpCode(secret))))
+                .andExpect(status().isForbidden())
+                .andReturn();
+        assertThat(result.getResponse().getHeader("Set-Cookie")).isNull();
     }
 
     @Test
