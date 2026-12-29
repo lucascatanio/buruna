@@ -21,7 +21,7 @@ sequenceDiagram
     else com 2FA
         API-->>F: { requires2FA: true, tempToken }
         F->>API: POST /auth/2fa/authenticate { tempToken, totpCode }
-        API->>API: valida o tempToken e o código TOTP (força bruta e replay barrados no User)
+        API->>API: valida o tempToken e o código TOTP (força bruta e replay barrados no User) e confere de novo o status do usuário
         API->>DB: apaga os refresh tokens do usuário e grava o novo
         API-->>F: accessToken no corpo, cookie buruna_refresh
     end
