@@ -106,16 +106,21 @@ public class TokenService {
 
     @Transactional
     public IssuedRefreshToken validateAndRotateRefreshToken(String rawToken) {
-        RefreshToken existing = refreshTokenRepository.findByToken(TokenHash.sha256Hex(rawToken))
+        String tokenHash = TokenHash.sha256Hex(rawToken);
+        RefreshToken existing = refreshTokenRepository.findByToken(tokenHash)
                 .orElseThrow(InvalidTokenException::new);
 
         if (existing.getExpiresAt().isBefore(OffsetDateTime.now())) {
-            refreshTokenRepository.delete(existing);
+            refreshTokenRepository.deleteByToken(tokenHash);
             throw new InvalidTokenException();
         }
 
         User user = existing.getUser();
-        refreshTokenRepository.delete(existing);
+        // Um logout ou outro refresh pode ter apagado o token depois da busca: quem
+        // apagou primeiro vence, e este pedido não ganha um token novo.
+        if (refreshTokenRepository.deleteByToken(tokenHash) == 0) {
+            throw new InvalidTokenException();
+        }
 
         String newRawToken = generateSecureToken();
         RefreshToken rotated = new RefreshToken();
@@ -129,7 +134,7 @@ public class TokenService {
 
     @Transactional
     public void deleteRefreshToken(String rawToken) {
-        refreshTokenRepository.findByToken(TokenHash.sha256Hex(rawToken)).ifPresent(refreshTokenRepository::delete);
+        refreshTokenRepository.deleteByToken(TokenHash.sha256Hex(rawToken));
     }
 
     @Transactional
