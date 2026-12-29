@@ -21,7 +21,7 @@ sequenceDiagram
     else com 2FA
         API-->>F: { requires2FA: true, tempToken }
         F->>API: POST /auth/2fa/authenticate { tempToken, totpCode }
-        API->>API: valida o tempToken e o código TOTP (força bruta e replay barrados no User)
+        API->>API: valida o tempToken e o código TOTP (força bruta e replay barrados no User) e confere de novo o status do usuário
         API->>DB: apaga os refresh tokens do usuário e grava o novo
         API-->>F: accessToken no corpo, cookie buruna_refresh
     end
@@ -31,6 +31,7 @@ sequenceDiagram
     API->>DB: apaga o token usado e grava um novo
     API-->>F: { accessToken, expiresIn } e o cookie regravado
     Note over F,API: sem cookie, ou com token desconhecido ou vencido, o refresh responde 401
+    Note over F,API: dois pedidos com o mesmo token ao mesmo tempo (refresh e refresh, ou refresh e logout): vale quem apagar primeiro, e o outro refresh responde 401
     F->>API: POST /auth/logout
     API->>DB: apaga o token do cookie, se houver
     API-->>F: cookie zerado (Max-Age=0), idempotente
