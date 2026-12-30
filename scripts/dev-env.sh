@@ -10,28 +10,39 @@
 #   scripts/dev-env.sh status             mostra o que está no ar
 #   scripts/dev-env.sh down               derruba só o que este script subiu
 #
-# O que já estiver rodando nas portas (5433, 8080, 5173) é reaproveitado e não é derrubado.
+# O que já estiver rodando nas portas (Postgres, 8080, 5173) é reaproveitado e não é derrubado.
+# A porta do Postgres é a DB_PORT (do ambiente ou do .env; padrão 5433).
 # Logs e pids ficam em .dev-env/ (fora do git).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="$ROOT/.dev-env"
-DB_PORT=5433
 BACKEND_PORT=8080
 FRONTEND_PORT=5173
 BACKEND_HEALTH="http://localhost:$BACKEND_PORT/api/health"
 FRONTEND_URL="http://localhost:$FRONTEND_PORT"
 ADMIN_FILE="$STATE/admin.env"
 
+db_port_from_env_file() {
+    [[ -f "$ROOT/.env" ]] || return 0
+    (. "$ROOT/.env" && printf '%s' "${DB_PORT:-}")
+}
+
+# mesma precedência do docker compose: ambiente, .env, padrão. Exportada para o compose do script
+DB_PORT="${DB_PORT:-$(db_port_from_env_file)}"
+export DB_PORT="${DB_PORT:-5433}"
+
 log() { printf '[dev-env] %s\n' "$*"; }
 fail() { printf '[dev-env] ERRO: %s\n' "$*" >&2; exit 1; }
 
 load_env() {
     [[ -f "$ROOT/.env" ]] || fail "falta o .env na raiz: copie o .env.example e ajuste (docs/DEVELOPMENT.md)"
+    local db_port="$DB_PORT"
     set -a
     # shellcheck disable=SC1091
     . "$ROOT/.env"
     set +a
+    DB_PORT="$db_port" # o .env não passa por cima do valor do ambiente
     : "${DB_NAME:?DB_NAME ausente no .env}" "${DB_USER:?DB_USER ausente no .env}" "${DB_PASSWORD:?DB_PASSWORD ausente no .env}"
 }
 
@@ -214,7 +225,7 @@ main() {
             fi
             ;;
         *)
-            sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 2
             ;;
     esac
