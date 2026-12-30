@@ -34,10 +34,14 @@ Pré-requisitos, comandos de setup local e variáveis de ambiente:
   usam merge commit, nunca squash — ver [DEPLOYMENT.md](docs/DEPLOYMENT.md) §6.
 - PRs pequenos e focados numa mudança. Se sua mudança cruza bounded context (ex.:
   `work` + `identity`), considere se não deveria ser dois PRs.
-- CI (`.github/workflows/ci.yml`) roda em todo PR e todo push para `dev`/`main`:
-  `./mvnw -B clean test` (inclui `ArchitectureTest`) e o `npm run build` do frontend. Quando
-  `ops/db-backup/` ou o próprio `ci.yml` muda, também confere o `backup.sh` (`sh -n` e
-  `shellcheck`) e constrói a imagem, sem publicar.
+- CI (`.github/workflows/ci.yml`) roda em todo PR e todo push para `dev`/`main`, só nas
+  partes que mudaram (`scripts/changed-parts.sh`):
+  - `backend/`: `./mvnw -B clean test` (inclui `ArchitectureTest`);
+  - `frontend/`: `npm run build`;
+  - `ops/db-backup/`: confere o `backup.sh` (`sh -n` e `shellcheck`) e constrói a imagem, sem
+    publicar;
+  - `ci.yml` ou `changed-parts.sh`: tudo. Se a detecção falhar, também roda tudo;
+  - o resto (docs, `specs/`): nada. O job pulado conta como check aprovado.
 - O workflow `Spec` (`.github/workflows/spec-check.yml`) roda em todo PR para `dev`: código de
   aplicação sem pasta em `specs/` (e sem a label `sem-spec`), ou spec sem `validation.md`
   APROVADA, falha. PR de quem é de fora do time e do Dependabot passa direto. Para conferir

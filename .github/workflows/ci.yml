@@ -7,8 +7,35 @@ on:
     branches: [dev, main]
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      backend: ${{ steps.parts.outputs.backend }}
+      frontend: ${{ steps.parts.outputs.frontend }}
+      db_backup: ${{ steps.parts.outputs.db_backup }}
+    steps:
+      # Histórico completo: o diff precisa do commit base
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed parts
+        id: parts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        # shell: bash liga o pipefail: sem ele, o tee esconderia uma falha do script
+        shell: bash
+        run: scripts/changed-parts.sh "$BASE_SHA" .github/workflows/ci.yml | tee -a "$GITHUB_OUTPUT"
+
   backend-tests:
     name: Backend tests
+    needs: changes
+    # roda, a menos que a detecção tenha dito false: se ela falhar, job pulado contaria como
+    # check aprovado
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +60,8 @@ jobs:
 
   frontend-build:
     name: Frontend build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,33 +83,16 @@ jobs:
 
   db-backup-build:
     name: DB backup build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.db_backup != 'false' }}
     runs-on: ubuntu-latest
     steps:
-      # Histórico completo: o diff abaixo precisa do commit base
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      # O filtro fica num passo, e não em "paths" no gatilho, para o job sempre reportar um
-      # resultado: check obrigatório que não roda deixa o PR pendente
-      - name: Detect changes
-        id: changes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          # Se o diff falhar (base vazia, zerada ou fora do histórico), constrói por garantia
-          if git diff --quiet "$BASE_SHA" HEAD -- ops/db-backup .github/workflows/ci.yml; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Check backup script
-        if: steps.changes.outputs.run == 'true'
         run: |
           sh -n ops/db-backup/backup.sh
           shellcheck ops/db-backup/backup.sh
 
       - name: Build image
-        if: steps.changes.outputs.run == 'true'
         run: docker build ./ops/db-backup
