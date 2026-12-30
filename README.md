@@ -50,7 +50,7 @@ TypeScript, Vite, shadcn/ui, Tailwind CSS, pdf.js e foliate-js. Deploy em Cloud 
 ## Quickstart local
 
 ```bash
-cp .env.example .env            # e deixe a RESEND_API_KEY vazia (issue #169)
+cp .env.example .env
 scripts/dev-env.sh up           # Postgres (5433), backend no profile local (8080) e Vite (5173)
 scripts/dev-env.sh admin        # cria uma conta ADMIN e mostra o e-mail e a senha
 ```
