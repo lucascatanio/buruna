@@ -12,6 +12,6 @@ import com.buruna.shared.exception.DomainException;
 public final class TotpReplayException extends DomainException {
 
     public TotpReplayException() {
-        super(DomainErrorType.UNAUTHORIZED, "TOTP code has already been used");
+        super(DomainErrorType.UNAUTHORIZED, "Este código 2FA já foi usado");
     }
 }
