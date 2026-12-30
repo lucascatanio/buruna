@@ -1,13 +1,12 @@
 services:
   postgres:
     image: postgres:16
-    container_name: buruna_postgres
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "5433:5432"
+      - "${DB_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +17,6 @@ services:
 
   backend:
     build: ./backend
-    container_name: buruna_backend
     depends_on:
       postgres:
         condition: service_healthy
@@ -62,13 +60,11 @@ services:
       context: ./frontend
       args:
         VITE_HCAPTCHA_SITE_KEY: ${VITE_HCAPTCHA_SITE_KEY}
-    container_name: buruna_frontend
     depends_on:
       - backend
 
   nginx:
     image: nginx:alpine
-    container_name: buruna_nginx
     ports:
       - "80:80"
     depends_on:

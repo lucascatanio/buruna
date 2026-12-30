@@ -42,14 +42,22 @@ nenhum e-mail é enviado (ver as notas no fim desta página). O `docker compose`
 ```
 docker compose up -d postgres
 ```
-Exposto em `localhost:5433` (mapeado do `5432` do container — ver `docker-compose.yml`).
+Exposto em `localhost:5433`, ou na porta da variável `DB_PORT` (mapeada do `5432` do
+container — ver `docker-compose.yml`).
 As credenciais/nome do banco vêm do `.env` na raiz (`DB_NAME`/`DB_USER`/`DB_PASSWORD`,
 lidos pelo `docker compose` automaticamente).
 
-O `docker-compose.yml` fixa o nome dos containers (`buruna_postgres` e os outros), então só
-um checkout ou worktree sobe o compose por vez. Se outro já criou o `buruna_postgres`, o
-`up` falha com "container name already in use"; pare e remova o de lá, ou rode a partir
-daquele checkout.
+Cada worktree tem os próprios containers e volumes, porque o Compose os nomeia pelo projeto
+(por padrão, o nome da pasta). Para um segundo worktree subir o Postgres junto com o primeiro,
+defina outra porta no `.env` dele (ou no ambiente):
+
+```
+DB_PORT=5434
+```
+
+Só a porta do Postgres é configurável. O backend (8080), o Vite (5173) e o nginx (80) têm
+porta fixa, então só um worktree roda cada um deles por vez. Com o backend de um worktree no
+ar, o `scripts/dev-env.sh up` de outro o reaproveita, e ele usa o banco do primeiro.
 
 ## Rodar o backend local
 
@@ -101,7 +109,7 @@ que usa `app.storage.local.path` e `app.storage.local.base-url`. Os defaults em
 Rodando fora do Docker, sobrescreva os dois via argumento:
 
 ```
-DB_URL=jdbc:postgresql://localhost:5433/<DB_NAME do .env> \
+DB_URL=jdbc:postgresql://localhost:<DB_PORT do .env, ou 5433>/<DB_NAME do .env> \
 DB_USER=<DB_USER do .env> \
 DB_PASSWORD=<DB_PASSWORD do .env> \
 JWT_SECRET=<qualquer-string-para-dev> \
@@ -118,7 +126,7 @@ APP_JOBS_SECRET=<qualquer-string-para-dev> \
 
 `scripts/dev-env.sh up` faz os três passos desta página (Postgres do docker compose, backend
 no profile `local` com o storage em `.dev-env/storage` e o `base-url` do Vite, e o Vite) e
-espera cada um responder. O que já estiver rodando nas portas 5433, 8080 e 5173 é
+espera cada um responder. O que já estiver rodando nas portas 5433 (ou `DB_PORT`), 8080 e 5173 é
 reaproveitado. Exporta o `.env` da raiz inteiro para o backend (`DB_NAME`, `DB_USER` e
 `DB_PASSWORD` são obrigatórios; sem `JWT_SECRET`, `ADMIN_EMAIL` ou `APP_JOBS_SECRET`, usa um
 valor só de desenvolvimento) e força o hCaptcha desligado no backend e no Vite. Qualquer
