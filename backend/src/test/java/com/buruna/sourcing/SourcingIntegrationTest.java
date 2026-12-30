@@ -21,6 +21,7 @@ import com.buruna.shared.source.SourceWorkDetails;
 import com.buruna.shared.source.SourceWorkStatus;
 import com.buruna.shared.source.SourceWorkSummary;
 import com.buruna.shared.source.WorkMetadataSource;
+import com.buruna.shared.source.mangadownloader.BrowserRequiredException;
 import com.buruna.shared.source.mangadownloader.MangaDownloaderClient;
 import com.buruna.shared.source.mangadownloader.SiteListing;
 import com.buruna.shared.storage.StorageClient;
@@ -595,6 +596,16 @@ class SourcingIntegrationTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message")
                         .value("Não deu para listar esta série. O manga-downloader falhou: Site not recognised"));
+    }
+
+    @Test
+    void shouldSaySiteNeedsBrowser_whenListingHasNone() throws Exception {
+        when(siteClient.list(SITE_URL)).thenThrow(new BrowserRequiredException("no Chrome-like browser found"));
+
+        mockMvc.perform(get("/admin/sourcing/site-listing").param("url", SITE_URL).with(auth(admin)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message")
+                        .value("Não deu para listar esta série. O site exige navegador, que a listagem não tem."));
     }
 
     @Test

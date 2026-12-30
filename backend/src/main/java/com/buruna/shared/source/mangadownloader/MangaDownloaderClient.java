@@ -37,6 +37,7 @@ public class MangaDownloaderClient {
     private static final Pattern PROGRESS = Pattern.compile(
             "^\\P{L}*$|[█░]|\\d%$|^(?i:fetching pages of|downloading|archiving) .*(\\.\\.\\.|…)$");
     private static final Pattern ERROR_LINE = Pattern.compile("(?i)\\b(errors?|warning|failed)\\b");
+    private static final String NO_BROWSER = "no Chrome-like browser found";
     // o nome do CBZ é o número do capítulo; a versão de mesmo nome ganha " v2", que não importa aqui
     private static final String FILENAME_TEMPLATE = "{{.Number}}";
     private static final String ALL = "all";
@@ -151,8 +152,11 @@ public class MangaDownloaderClient {
                 if (said.isEmpty()) {
                     said = reason(printed);
                 }
-                throw new ExternalSourceException("O manga-downloader falhou (código " + process.exitValue() + ")"
-                        + (said.isEmpty() ? "." : ": " + said));
+                String message = "O manga-downloader falhou (código " + process.exitValue() + ")"
+                        + (said.isEmpty() ? "." : ": " + said);
+                throw errors.contains(NO_BROWSER) || printed.contains(NO_BROWSER)
+                        ? new BrowserRequiredException(message)
+                        : new ExternalSourceException(message);
             }
             return new Output(printed, errors);
         } catch (IOException e) {
