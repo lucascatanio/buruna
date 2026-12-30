@@ -51,3 +51,36 @@ jobs:
       - name: Typecheck and build
         working-directory: frontend
         run: npm run build
+
+  db-backup-build:
+    name: DB backup build
+    runs-on: ubuntu-latest
+    steps:
+      # Histórico completo: o diff abaixo precisa do commit base
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # O filtro fica num passo, e não em "paths" no gatilho, para o job sempre reportar um
+      # resultado: check obrigatório que não roda deixa o PR pendente
+      - name: Detect changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Se o diff falhar (base vazia, zerada ou fora do histórico), constrói por garantia
+          if git diff --quiet "$BASE_SHA" HEAD -- ops/db-backup .github/workflows/ci.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check backup script
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          sh -n ops/db-backup/backup.sh
+          shellcheck ops/db-backup/backup.sh
+
+      - name: Build image
+        if: steps.changes.outputs.run == 'true'
+        run: docker build ./ops/db-backup
