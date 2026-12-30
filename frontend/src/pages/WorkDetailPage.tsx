@@ -71,6 +71,18 @@ function nextVolumeNumber(volumes: Volume[]): number {
     return Math.max(...volumes.map((v) => v.volumeNumber)) + 1;
 }
 
+/**
+ * Busca em segundo plano a URL assinada do volume que o usuário provavelmente vai ler: o
+ * primeiro com progresso, ou o primeiro da lista. Roda uma vez, depois que o progresso chega.
+ */
+function prefetchVolumeUrl(volumes: Volume[], progress: Record<string, ProgressResponse>) {
+    const target = volumes.find((v) => progress[v.id] !== undefined) ?? volumes[0];
+    if (getSignedUrl(target.id)) return;
+    getVolumeUrl(target.id)
+        .then((data) => setSignedUrl(target.id, data.url))
+        .catch(() => {});
+}
+
 export function WorkDetailPage() {
     const {slug} = useParams<{ slug: string }>();
     const navigate = useNavigate();
@@ -108,8 +120,15 @@ export function WorkDetailPage() {
                 if (sorted.length > 0) {
                     const ids = sorted.map((v) => v.id);
                     getBatchProgress(ids)
-                        .then((prog) => setVolumeProgress(prog))
-                        .catch((e) => console.warn("[WorkDetailPage] falha ao carregar progresso de volumes:", e));
+                        .then((prog) => {
+                            setVolumeProgress(prog);
+                            return prog;
+                        })
+                        .catch((e) => {
+                            console.warn("[WorkDetailPage] falha ao carregar progresso de volumes:", e);
+                            return {};
+                        })
+                        .then((prog) => prefetchVolumeUrl(sorted, prog));
                 }
             })
             .catch(() => navigate("/biblioteca", {replace: true}))
@@ -140,16 +159,6 @@ export function WorkDetailPage() {
         setRatingCount(work.ratingCount);
         setAvgRating(Number(work.avgRating));
     }, [work]);
-
-    // prefetch signed URL em background para o volume que o usuário provavelmente vai ler
-    useEffect(() => {
-        if (volumes.length === 0) return;
-        const target = volumes.find(v => volumeProgress[v.id] !== undefined) ?? volumes[0];
-        if (getSignedUrl(target.id)) return;
-        getVolumeUrl(target.id)
-            .then((data) => setSignedUrl(target.id, data.url))
-            .catch(() => {});
-    }, [volumes, volumeProgress]);
 
     async function handleStatusChange(status: ReadingStatus) {
         if (!work) return;
