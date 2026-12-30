@@ -33,23 +33,31 @@ Na raiz, a partir do exemplo:
 cp .env.example .env
 ```
 
-Os valores de banco do exemplo servem para o dev local. Deixe a `RESEND_API_KEY` vazia: com
-o valor de exemplo, o envio de e-mail falha (ver as notas no fim desta página). O
-`docker compose` e o `scripts/dev-env.sh` leem esse arquivo.
+Os valores de banco do exemplo servem para o dev local. A `RESEND_API_KEY` vem vazia, e assim
+nenhum e-mail é enviado (ver as notas no fim desta página). O `docker compose` e o
+`scripts/dev-env.sh` leem esse arquivo.
 
 ## Subir o Postgres
 
 ```
 docker compose up -d postgres
 ```
-Exposto em `localhost:5433` (mapeado do `5432` do container — ver `docker-compose.yml`).
+Exposto em `localhost:5433`, ou na porta da variável `DB_PORT` (mapeada do `5432` do
+container — ver `docker-compose.yml`).
 As credenciais/nome do banco vêm do `.env` na raiz (`DB_NAME`/`DB_USER`/`DB_PASSWORD`,
 lidos pelo `docker compose` automaticamente).
 
-O `docker-compose.yml` fixa o nome dos containers (`buruna_postgres` e os outros), então só
-um checkout ou worktree sobe o compose por vez. Se outro já criou o `buruna_postgres`, o
-`up` falha com "container name already in use"; pare e remova o de lá, ou rode a partir
-daquele checkout.
+Cada worktree tem os próprios containers e volumes, porque o Compose os nomeia pelo projeto
+(por padrão, o nome da pasta). Para um segundo worktree subir o Postgres junto com o primeiro,
+defina outra porta no `.env` dele (ou no ambiente):
+
+```
+DB_PORT=5434
+```
+
+Só a porta do Postgres é configurável. O backend (8080), o Vite (5173) e o nginx (80) têm
+porta fixa, então só um worktree roda cada um deles por vez. Com o backend de um worktree no
+ar, o `scripts/dev-env.sh up` de outro o reaproveita, e ele usa o banco do primeiro.
 
 ## Rodar o backend local
 
@@ -101,7 +109,7 @@ que usa `app.storage.local.path` e `app.storage.local.base-url`. Os defaults em
 Rodando fora do Docker, sobrescreva os dois via argumento:
 
 ```
-DB_URL=jdbc:postgresql://localhost:5433/<DB_NAME do .env> \
+DB_URL=jdbc:postgresql://localhost:<DB_PORT do .env, ou 5433>/<DB_NAME do .env> \
 DB_USER=<DB_USER do .env> \
 DB_PASSWORD=<DB_PASSWORD do .env> \
 JWT_SECRET=<qualquer-string-para-dev> \
@@ -118,7 +126,7 @@ APP_JOBS_SECRET=<qualquer-string-para-dev> \
 
 `scripts/dev-env.sh up` faz os três passos desta página (Postgres do docker compose, backend
 no profile `local` com o storage em `.dev-env/storage` e o `base-url` do Vite, e o Vite) e
-espera cada um responder. O que já estiver rodando nas portas 5433, 8080 e 5173 é
+espera cada um responder. O que já estiver rodando nas portas 5433 (ou `DB_PORT`), 8080 e 5173 é
 reaproveitado. Exporta o `.env` da raiz inteiro para o backend (`DB_NAME`, `DB_USER` e
 `DB_PASSWORD` são obrigatórios; sem `JWT_SECRET`, `ADMIN_EMAIL` ou `APP_JOBS_SECRET`, usa um
 valor só de desenvolvimento) e força o hCaptcha desligado no backend e no Vite. Qualquer
@@ -156,9 +164,7 @@ Convenções de teste (pirâmide, AAA, nomenclatura): [TESTING.md](TESTING.md).
 
 - E-mail sai dentro da própria requisição (`EmailService`, sem `@Async` — ver ADR-03). Com a
   `RESEND_API_KEY` vazia, `ResendEmailSender` só loga `[EMAIL SKIP]` e retorna, sem bloquear
-  o fluxo (registro, aprovação, reset de senha). O `.env.example` traz um valor de exemplo
-  (`SUA_API_KEY_DO_RESEND`): com ele, o envio chama a API do Resend, recebe 401 e o reset de
-  senha responde 500 (issue #169). No `.env` local, deixe a variável vazia.
+  o fluxo (registro, aprovação, reset de senha).
 - Upload de volume depende de storage: `GcsStorageClient` em prod, `LocalStorageClient`
   em `local` (arquivos servidos via `/local-storage/**`, `permitAll` só em dev). O fluxo
   de upload em 2 fases (URL de upload → PUT → finalize) e a leitura do volume no leitor
