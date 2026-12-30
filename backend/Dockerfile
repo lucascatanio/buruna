@@ -6,7 +6,7 @@ COPY src ./src
 RUN mvn package -DskipTests -q
 
 # binário do manga-downloader (ADR-54), fixado pela tag; o Dependabot abre PR a cada release
-FROM elboletaire/manga-downloader:28.0.0 AS manga-downloader
+FROM elboletaire/manga-downloader:30.0.1 AS manga-downloader
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 # Piso de versão da JVM: abaixo de 21.0.13.1 ela está exposta ao Java4Shell (CVE-2026-114938,
@@ -14,6 +14,9 @@ FROM eclipse-temurin:21-jre-alpine AS runtime
 # o build falha em vez de publicar uma JVM vulnerável (#163).
 RUN java -version 2>&1 | grep -Eq 'version "21\.0\.(13\.[1-9]|1[4-9]|[2-9][0-9])' \
     || { java -version; echo "JVM abaixo de 21.0.13.1 (Java4Shell, CVE-2026-114938): atualize a imagem base" >&2; exit 1; }
+# A imagem base demora a trazer as correções de segurança do Alpine (openssl, busybox, sqlite):
+# atualiza os pacotes aqui, em vez de esperar a próxima publicação dela (#229).
+RUN apk upgrade --no-cache
 # bsdtar (libarchive) extrai os CBR (RAR4 e RAR5) dos capítulos enviados (ADR-48)
 RUN apk add --no-cache libarchive-tools
 # o serviço usa o binário só para listar uma série na tela de import, sem navegador
