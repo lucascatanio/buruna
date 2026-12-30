@@ -112,6 +112,13 @@ continua escalando a zero. Para conferir: `gcloud run services describe buruna-b
 --region us-east1 --format='value(metadata.annotations)'` mostra `scalingMode=manual` e
 `manualInstanceCount=1`.
 
+**Memória do backend** (#217): a instância tem 512 MiB, e o `ENTRYPOINT` do alvo `service` no
+`backend/Dockerfile` limita a memória nativa da JVM: `-XX:ReservedCodeCacheSize=96m` e
+`-XX:MaxMetaspaceSize=160m`. O heap fica no padrão, 25% do contêiner (128 MB). Se o Metaspace
+encher, o log mostra `OutOfMemoryError: Metaspace`. Se o code cache encher, a JVM descarta o
+código menos usado ou avisa `CodeCache is full`. Nos dois casos, aumente o teto e confira se a
+soma ainda cabe nos 512 MiB. O Job `buruna-ingest` não usa esses tetos.
+
 Decisões e tradeoffs por trás de cada escolha de infra: Cloud Run separado por serviço
 ([ADR-22](ARCHITECTURE.md#adr-22)), PostgreSQL em GCE
 ([ADR-23](ARCHITECTURE.md#adr-23)), bucket em

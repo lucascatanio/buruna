@@ -39,4 +39,6 @@ ENTRYPOINT ["/usr/local/bin/ingest-entrypoint.sh"]
 
 # serviço web: o alvo padrão, por ser o último
 FROM runtime AS service
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Tetos da memória nativa (#217): sem eles, o code cache vai até 240 MB e o Metaspace não tem
+# limite, e a instância de 512 MiB fica perto do estouro. O heap já tem teto (25%).
+ENTRYPOINT ["java", "-XX:ReservedCodeCacheSize=96m", "-XX:MaxMetaspaceSize=160m", "-jar", "app.jar"]
