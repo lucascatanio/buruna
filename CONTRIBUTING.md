@@ -35,7 +35,9 @@ Pré-requisitos, comandos de setup local e variáveis de ambiente:
 - PRs pequenos e focados numa mudança. Se sua mudança cruza bounded context (ex.:
   `work` + `identity`), considere se não deveria ser dois PRs.
 - CI (`.github/workflows/ci.yml`) roda em todo PR e todo push para `dev`/`main`:
-  `./mvnw -B clean test` (inclui `ArchitectureTest`) e o `npm run build` do frontend.
+  `./mvnw -B clean test` (inclui `ArchitectureTest`) e o `npm run build` do frontend. Quando
+  `ops/db-backup/` ou o próprio `ci.yml` muda, também confere o `backup.sh` (`sh -n` e
+  `shellcheck`) e constrói a imagem, sem publicar.
 - O workflow `Spec` (`.github/workflows/spec-check.yml`) roda em todo PR para `dev`: código de
   aplicação sem pasta em `specs/` (e sem a label `sem-spec`), ou spec sem `validation.md`
   APROVADA, falha. PR de quem é de fora do time e do Dependabot passa direto. Para conferir
