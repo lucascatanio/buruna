@@ -21,7 +21,7 @@ sequenceDiagram
     else com 2FA
         API-->>F: { requires2FA: true, tempToken }
         F->>API: POST /auth/2fa/authenticate { tempToken, totpCode }
-        API->>API: valida o tempToken e o código TOTP (força bruta e replay barrados no User)
+        API->>API: valida o tempToken e o código TOTP (força bruta e replay barrados no User) e confere de novo o status do usuário
         API->>DB: apaga os refresh tokens do usuário e grava o novo
         API-->>F: accessToken no corpo, cookie buruna_refresh
     end
@@ -31,6 +31,7 @@ sequenceDiagram
     API->>DB: apaga o token usado e grava um novo
     API-->>F: { accessToken, expiresIn } e o cookie regravado
     Note over F,API: sem cookie, ou com token desconhecido ou vencido, o refresh responde 401
+    Note over F,API: dois pedidos com o mesmo token ao mesmo tempo (refresh e refresh, ou refresh e logout): vale quem apagar primeiro, e o outro refresh responde 401
     F->>API: POST /auth/logout
     API->>DB: apaga o token do cookie, se houver
     API-->>F: cookie zerado (Max-Age=0), idempotente
@@ -159,6 +160,20 @@ em
   (`/admin/sourcing/cover`, só ADMIN) só aceita `https://uploads.mangadex.org/covers/`.
 - **Disparo do Job:** o backend e o Cloud Scheduler disparam o Job com a conta
   `buruna-backend@`, que tem só `roles/run.jobsExecutorWithOverrides` no Job.
+
+## Headers do site
+
+O `frontend/nginx.conf` manda estes headers em toda resposta, inclusive nos assets e no `/api/`:
+
+| Header | Valor | Para quê |
+|---|---|---|
+| `Content-Security-Policy` | ver o arquivo | barra script inline e de origem não listada |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | depois da primeira visita, o navegador só usa HTTPS. Vale para todo subdomínio de `buruna.com.br` |
+| `X-Content-Type-Options` | `nosniff` | o navegador não adivinha o tipo do arquivo |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | outro site recebe só a origem, sem caminho nem query |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | desliga recursos que o site não usa |
+
+O redirect de `http://` para `https://` é um 302 do Cloud Run, fora do nginx.
 
 ## Rotas sem JWT
 
