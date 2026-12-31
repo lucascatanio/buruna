@@ -6,6 +6,6 @@ import com.buruna.shared.exception.DomainException;
 public final class TagCategoryAlreadyExistsException extends DomainException {
 
     public TagCategoryAlreadyExistsException(String name) {
-        super(DomainErrorType.CONFLICT, "Tag category already exists: " + name);
+        super(DomainErrorType.CONFLICT, "Já existe uma categoria de tag com o nome " + name);
     }
 }

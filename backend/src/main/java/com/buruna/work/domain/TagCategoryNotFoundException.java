@@ -8,6 +8,6 @@ import java.util.UUID;
 public final class TagCategoryNotFoundException extends DomainException {
 
     public TagCategoryNotFoundException(UUID id) {
-        super(DomainErrorType.NOT_FOUND, "Tag category not found: " + id);
+        super(DomainErrorType.NOT_FOUND, "Categoria de tag não encontrada: " + id);
     }
 }
