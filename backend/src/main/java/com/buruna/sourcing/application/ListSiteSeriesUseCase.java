@@ -1,6 +1,7 @@
 package com.buruna.sourcing.application;
 
 import com.buruna.shared.source.ExternalSourceException;
+import com.buruna.shared.source.mangadownloader.BrowserRequiredException;
 import com.buruna.shared.source.mangadownloader.MangaDownloaderClient;
 import com.buruna.shared.source.mangadownloader.SiteListing;
 import com.buruna.sourcing.domain.SiteListingFailedException;
@@ -41,6 +42,9 @@ public class ListSiteSeriesUseCase {
         SiteListing listing;
         try {
             listing = client.list(url);
+        } catch (BrowserRequiredException e) {
+            log.warn("Listagem de {} exige navegador", url, e);
+            throw new SiteListingFailedException("O site exige navegador, que a listagem não tem.");
         } catch (ExternalSourceException e) {
             log.warn("Listagem de {} falhou", url, e);
             throw new SiteListingFailedException(e.getMessage());

@@ -176,6 +176,19 @@ class MangaDownloaderClientTest {
     }
 
     @Test
+    void shouldSaySiteNeedsBrowser_whenCliFindsNone() throws IOException {
+        MangaDownloaderClient client = client("""
+                echo "Errors testing site (a site may be down):" >&2
+                echo "no Chrome-like browser found: this site needs a real browser to be scraped." >&2
+                exit 1
+                """, Duration.ofSeconds(10));
+
+        assertThatThrownBy(() -> client.list(URL))
+                .isInstanceOf(BrowserRequiredException.class)
+                .hasMessageContaining("no Chrome-like browser found");
+    }
+
+    @Test
     void shouldKeepErrorAndCutHelp_whenCliPrintsUsageAfterTheError() throws IOException {
         MangaDownloaderClient client = client("""
                 echo "Error: unknown flag: --x" >&2
