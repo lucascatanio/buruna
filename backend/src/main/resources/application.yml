@@ -32,6 +32,11 @@ spring:
   codec:
     max-in-memory-size: 10MB
 
+  # Mensagens padrão do Bean Validation em pt-BR, sem depender do Accept-Language do navegador.
+  web:
+    locale: pt_BR
+    locale-resolver: fixed
+
 resend:
   api-key: ${RESEND_API_KEY:}
 

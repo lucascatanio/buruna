@@ -7,8 +7,35 @@ on:
     branches: [dev, main]
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      backend: ${{ steps.parts.outputs.backend }}
+      frontend: ${{ steps.parts.outputs.frontend }}
+      db_backup: ${{ steps.parts.outputs.db_backup }}
+    steps:
+      # Histórico completo: o diff precisa do commit base
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed parts
+        id: parts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        # shell: bash liga o pipefail: sem ele, o tee esconderia uma falha do script
+        shell: bash
+        run: scripts/changed-parts.sh "$BASE_SHA" .github/workflows/ci.yml | tee -a "$GITHUB_OUTPUT"
+
   backend-tests:
     name: Backend tests
+    needs: changes
+    # roda, a menos que a detecção tenha dito false: se ela falhar, job pulado contaria como
+    # check aprovado
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +60,8 @@ jobs:
 
   frontend-build:
     name: Frontend build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,3 +80,19 @@ jobs:
       - name: Typecheck and build
         working-directory: frontend
         run: npm run build
+
+  db-backup-build:
+    name: DB backup build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.db_backup != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check backup script
+        run: |
+          sh -n ops/db-backup/backup.sh
+          shellcheck ops/db-backup/backup.sh
+
+      - name: Build image
+        run: docker build ./ops/db-backup

@@ -84,7 +84,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.getWriter().write("""
-                    {"status":429,"error":"Too Many Requests","message":"Too many attempts. Try again later."}
+                    {"status":429,"error":"Too Many Requests","message":"Muitas tentativas. Tente de novo mais tarde."}
                     """);
             return;
         }

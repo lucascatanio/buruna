@@ -88,7 +88,7 @@ public class AccountService {
             return;
         }
         if (userRepository.existsByUsername(username.value())) {
-            throw new UserAlreadyExistsException("username");
+            throw new UserAlreadyExistsException("nome de usuário");
         }
 
         User user = User.register(email, username, passwordEncoder.encode(request.password()),
