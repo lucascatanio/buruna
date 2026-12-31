@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
 public record RegisterRequest(
         @NotBlank String email,
         @NotBlank String username,
-        @NotBlank @Size(min = 8, message = "Password must be at least 8 characters") String password,
+        @NotBlank @Size(min = 8, message = "A senha deve ter no mínimo 8 caracteres") String password,
         @NotBlank String presentationMessage,
         String avatarBase64,
         @NotBlank String captchaToken
