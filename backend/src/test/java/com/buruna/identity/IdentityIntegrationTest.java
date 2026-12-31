@@ -321,12 +321,24 @@ class IdentityIntegrationTest {
     void login_pendingUser_returns403() throws Exception {
         MvcResult result = login("pending@id.test", KNOWN_PASSWORD);
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        assertThat(body(result).get("message").asString()).isEqualTo("Seu cadastro ainda não foi aprovado.");
     }
 
     @Test
     void login_inactiveUser_returns403() throws Exception {
         MvcResult result = login("inactive@id.test", KNOWN_PASSWORD);
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
+        assertThat(body(result).get("message").asString()).isEqualTo("Sua conta foi desativada.");
+    }
+
+    @Test
+    void shouldAnswerValidationInPortuguese_whenClientAsksForEnglish() throws Exception {
+        mockMvc.perform(post("/auth/login")
+                        .header("Accept-Language", "en-US")
+                        .contentType(JSON)
+                        .content("{\"email\":\"active@id.test\",\"password\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("não deve estar em branco"));
     }
 
     @Test
@@ -1143,7 +1155,8 @@ class IdentityIntegrationTest {
                         .header("X-Forwarded-For", pinnedIp)
                         .contentType(JSON)
                         .content(registerJson("rl5@id.test", "rlUser5")))
-                .andExpect(status().isTooManyRequests());
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.message").value("Muitas tentativas. Tente de novo mais tarde."));
     }
 
     // ── helpers de domínio ──────────────────────────────────────────────────

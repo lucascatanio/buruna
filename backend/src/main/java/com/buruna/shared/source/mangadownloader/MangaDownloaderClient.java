@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -29,8 +30,14 @@ import java.util.stream.Stream;
 public class MangaDownloaderClient {
 
     private static final Logger log = LoggerFactory.getLogger(MangaDownloaderClient.class);
-    private static final int ERROR_TAIL_LENGTH = 500;
+    private static final int REASON_LENGTH = 500;
     private static final Pattern ANSI = Pattern.compile("\\u001B\\[[0-9;?]*[A-Za-z]");
+    // linhas sem letra nenhuma (vazias, pontos, contadores), barras, porcentagens e os avisos de
+    // andamento que a CLI escreve quando a saída não é um terminal
+    private static final Pattern PROGRESS = Pattern.compile(
+            "^\\P{L}*$|[█░]|\\d%$|^(?i:fetching pages of|downloading|archiving) .*(\\.\\.\\.|…)$");
+    private static final Pattern ERROR_LINE = Pattern.compile("(?i)\\b(errors?|warning|failed)\\b");
+    private static final String NO_BROWSER = "no Chrome-like browser found";
     // o nome do CBZ é o número do capítulo; a versão de mesmo nome ganha " v2", que não importa aqui
     private static final String FILENAME_TEMPLATE = "{{.Number}}";
     private static final String ALL = "all";
@@ -104,7 +111,7 @@ public class MangaDownloaderClient {
             List<Path> archives = files.filter(file -> file.getFileName().toString().endsWith(".cbz")).sorted().toList();
             if (archives.isEmpty()) {
                 // a CLI sai com 0 quando uma página falha e conta o motivo na própria saída
-                String said = tail(output.stdout() + "\n" + output.stderr());
+                String said = reason(output.stdout() + "\n" + output.stderr());
                 throw new ExternalSourceException("O manga-downloader não gravou o capítulo " + number + ". "
                         + (said.isEmpty() ? "Ele pode estar bloqueado ou fora do idioma e do grupo pedidos." : said));
             }
@@ -138,10 +145,20 @@ public class MangaDownloaderClient {
                 throw new ExternalSourceException("O manga-downloader passou de " + timeout.toMinutes() + " min e foi interrompido.");
             }
             String errors = Files.readString(stderr, StandardCharsets.UTF_8);
+            String printed = Files.readString(stdout, StandardCharsets.UTF_8);
             if (process.exitValue() != 0) {
-                throw new ExternalSourceException("O manga-downloader falhou: " + tail(errors));
+                // a CLI escreve quase todos os erros no stdout; no stderr ficam os de uso e os panics
+                String said = reason(errors);
+                if (said.isEmpty()) {
+                    said = reason(printed);
+                }
+                String message = "O manga-downloader falhou (código " + process.exitValue() + ")"
+                        + (said.isEmpty() ? "." : ": " + said);
+                throw errors.contains(NO_BROWSER) || printed.contains(NO_BROWSER)
+                        ? new BrowserRequiredException(message)
+                        : new ExternalSourceException(message);
             }
-            return new Output(Files.readString(stdout, StandardCharsets.UTF_8), errors);
+            return new Output(printed, errors);
         } catch (IOException e) {
             throw new ExternalSourceException("Não foi possível rodar o manga-downloader.", e);
         } catch (InterruptedException e) {
@@ -153,10 +170,26 @@ public class MangaDownloaderClient {
         }
     }
 
-    // o fim do stderr é onde a CLI diz o que deu errado; sem as cores do terminal
-    static String tail(String errors) {
-        String clean = ANSI.matcher(errors).replaceAll("").strip();
-        return clean.length() <= ERROR_TAIL_LENGTH ? clean : "…" + clean.substring(clean.length() - ERROR_TAIL_LENGTH);
+    // da primeira linha de erro em diante, e não só as marcadas: depois de "Errors fetching chapters:"
+    // a CLI lista os erros sem marca nenhuma. Corta o fim, que num erro de uso são 5 KB de ajuda
+    private static String reason(String output) {
+        List<String> lines = ANSI.matcher(output).replaceAll("").lines() // lines() também quebra no \r
+                .map(String::strip)
+                .filter(line -> !PROGRESS.matcher(line).find())
+                .toList();
+        String fromError = lines.stream()
+                .dropWhile(line -> !ERROR_LINE.matcher(line).find())
+                .collect(Collectors.joining("\n"));
+        return fromError.isEmpty() ? tail(String.join("\n", lines)) : head(fromError);
+    }
+
+    private static String head(String clean) {
+        return clean.length() <= REASON_LENGTH ? clean : clean.substring(0, REASON_LENGTH) + "…";
+    }
+
+    // sem linha de erro, o motivo costuma estar no fim
+    static String tail(String clean) {
+        return clean.length() <= REASON_LENGTH ? clean : "…" + clean.substring(clean.length() - REASON_LENGTH);
     }
 
     private static void deleteQuietly(Path file) {

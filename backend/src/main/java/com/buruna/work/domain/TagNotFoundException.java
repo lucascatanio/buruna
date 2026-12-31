@@ -8,6 +8,6 @@ import java.util.UUID;
 public final class TagNotFoundException extends DomainException {
 
     public TagNotFoundException(UUID id) {
-        super(DomainErrorType.NOT_FOUND, "Tag not found: " + id);
+        super(DomainErrorType.NOT_FOUND, "Tag não encontrada: " + id);
     }
 }

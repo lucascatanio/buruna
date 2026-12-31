@@ -6,6 +6,6 @@ import com.buruna.shared.exception.DomainException;
 public final class TotpLockedException extends DomainException {
 
     public TotpLockedException() {
-        super(DomainErrorType.RATE_LIMITED, "Too many invalid TOTP attempts. Try again later.");
+        super(DomainErrorType.RATE_LIMITED, "Muitos códigos 2FA errados. Tente de novo mais tarde.");
     }
 }

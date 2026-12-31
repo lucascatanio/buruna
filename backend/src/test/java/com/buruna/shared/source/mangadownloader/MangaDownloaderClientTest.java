@@ -135,7 +135,84 @@ class MangaDownloaderClientTest {
 
         assertThatThrownBy(() -> client.list(URL))
                 .isInstanceOf(ExternalSourceException.class)
-                .hasMessage("O manga-downloader falhou: Site not recognised");
+                .hasMessage("O manga-downloader falhou (código 1): Site not recognised");
+    }
+
+    @Test
+    void shouldCarryReasonFromStdout_whenCliFailsWithEmptyStderr() throws IOException {
+        MangaDownloaderClient client = client("""
+                printf '\\033[33mSite not recognised\\033[0m\\n'
+                exit 1
+                """, Duration.ofSeconds(10));
+
+        assertThatThrownBy(() -> client.list(URL))
+                .isInstanceOf(ExternalSourceException.class)
+                .hasMessage("O manga-downloader falhou (código 1): Site not recognised");
+    }
+
+    @Test
+    void shouldCarryOnlyExitCode_whenCliFailsSilently() throws IOException {
+        MangaDownloaderClient client = client("exit 2\n", Duration.ofSeconds(10));
+
+        assertThatThrownBy(() -> client.list(URL))
+                .isInstanceOf(ExternalSourceException.class)
+                .hasMessage("O manga-downloader falhou (código 2).");
+    }
+
+    @Test
+    void shouldKeepErrorAndDropProgress_whenProgressFollowsTheError() throws IOException {
+        MangaDownloaderClient client = client("""
+                echo "fetching pages of Capítulo 173..."
+                echo "- error downloading page 3 of Capítulo 173: received 404 response code"
+                printf 'downloading Capítulo 173 (parte 2)...\\r\\033[2K████░░ 45%%\\r.....\\r\\n'
+                echo "archiving Volume 1..."
+                """, Duration.ofSeconds(10));
+        Path directory = Files.createDirectory(temp.resolve("out"));
+
+        assertThatThrownBy(() -> client.download(URL, "173", "", "", directory))
+                .isInstanceOf(ExternalSourceException.class)
+                .hasMessage("O manga-downloader não gravou o capítulo 173. "
+                        + "- error downloading page 3 of Capítulo 173: received 404 response code");
+    }
+
+    @Test
+    void shouldSaySiteNeedsBrowser_whenCliFindsNone() throws IOException {
+        MangaDownloaderClient client = client("""
+                echo "Errors testing site (a site may be down):" >&2
+                echo "no Chrome-like browser found: this site needs a real browser to be scraped." >&2
+                exit 1
+                """, Duration.ofSeconds(10));
+
+        assertThatThrownBy(() -> client.list(URL))
+                .isInstanceOf(BrowserRequiredException.class)
+                .hasMessageContaining("no Chrome-like browser found");
+    }
+
+    @Test
+    void shouldKeepErrorAndCutHelp_whenCliPrintsUsageAfterTheError() throws IOException {
+        MangaDownloaderClient client = client("""
+                echo "Error: unknown flag: --x" >&2
+                for i in $(seq 100); do echo "  manga-downloader [flags] [url] [ranges]" >&2; done
+                exit 1
+                """, Duration.ofSeconds(10));
+
+        assertThatThrownBy(() -> client.list(URL))
+                .isInstanceOf(ExternalSourceException.class)
+                .hasMessageStartingWith("O manga-downloader falhou (código 1): Error: unknown flag: --x\n")
+                .hasMessageEndingWith("…");
+    }
+
+    @Test
+    void shouldKeepUnmarkedLines_whenTheyFollowTheErrorHeader() throws IOException {
+        MangaDownloaderClient client = client("""
+                echo "Errors fetching chapters:"
+                echo "received 503 response code"
+                exit 1
+                """, Duration.ofSeconds(10));
+
+        assertThatThrownBy(() -> client.list(URL))
+                .isInstanceOf(ExternalSourceException.class)
+                .hasMessage("O manga-downloader falhou (código 1): Errors fetching chapters:\nreceived 503 response code");
     }
 
     @Test

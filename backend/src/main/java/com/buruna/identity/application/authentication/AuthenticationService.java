@@ -92,13 +92,13 @@ public class AuthenticationService {
 
     private static void assertCanLogIn(User user) {
         if (user.getStatus() == UserStatus.PENDING) {
-            throw new UserNotActiveException("Your account is pending approval");
+            throw new UserNotActiveException("Seu cadastro ainda não foi aprovado.");
         }
         if (user.getStatus() == UserStatus.INACTIVE) {
-            throw new UserNotActiveException("Your account has been deactivated");
+            throw new UserNotActiveException("Sua conta foi desativada.");
         }
         if (!user.canAuthenticate()) {
-            throw new UserNotActiveException("Your account is not active");
+            throw new UserNotActiveException("Sua conta não está ativa.");
         }
     }
 
@@ -118,7 +118,7 @@ public class AuthenticationService {
         User user = rotated.user();
 
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new UserNotActiveException("Your account is not active");
+            throw new UserNotActiveException("Sua conta não está ativa.");
         }
 
         return new TokenResponse(
