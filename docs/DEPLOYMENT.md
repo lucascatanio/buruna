@@ -75,12 +75,41 @@ O que o diagrama não detalha:
   `service`), o `buruna-ingest` (alvo `ingest`) e o frontend (com o build-arg
   `VITE_HCAPTCHA_SITE_KEY`), manda as imagens para o Artifact Registry (us-east1), faz o
   `gcloud run deploy` do backend, o `gcloud run jobs update` do Job e, por último, o deploy
-  do frontend.
+  do frontend. Cada push publica só o que mudou (ver "O que cada push publica", abaixo).
 - **Segredos:** `DB_PASSWORD`, `JWT_SECRET`, `APP_JOBS_SECRET`, `HCAPTCHA_SECRET`,
   `RESEND_API_KEY` e `APP_PROXY_SECRET` vêm do Secret Manager, e a chave do GCS é montada
   como arquivo em `/secrets/gcs-sa-key.json`. Eles são ligados ao serviço e ao Job uma vez
   (§7); o deploy só troca a imagem e preserva o que já está ligado. As demais variáveis são
   valores comuns do serviço.
+
+### O que cada push publica
+
+O `deploy.yml` compara o push com o commit anterior da `main` (`scripts/changed-parts.sh`):
+
+| Mudou | Publica |
+|---|---|
+| `backend/` | serviço do backend e imagem do Job de ingest |
+| `frontend/` | frontend |
+| `ops/db-backup/` | imagem do Job de backup |
+| `deploy.yml` ou `changed-parts.sh` | tudo |
+| o resto (docs, `specs/`) | nada |
+
+O frontend sobe depois do backend. Se o deploy do backend falhar, o frontend não sobe; o backup
+não depende de nenhum dos dois. Se a detecção falhar, publica tudo.
+
+**Deploy completo:** serve também para pegar atualização da imagem base sem mudança de código.
+Na aba Actions, rode "Deploy to Cloud Run" escolhendo a branch `main`, ou:
+
+```bash
+gh workflow run deploy.yml --ref main
+```
+
+A branch padrão do repositório é a `dev`: sem escolher a `main`, os jobs de deploy são pulados e
+nada é publicado.
+
+**Deploy que falhou:** o push seguinte não publica o que ficou para trás se não mexer na mesma
+parte. Rode de novo os jobs que falharam (`gh run rerun <id> --failed`). Se já houve outro
+deploy depois, use o deploy completo, porque rodar de novo publica o código antigo.
 
 ## 2. Resumo dos serviços
 
@@ -96,7 +125,7 @@ O que o diagrama não detalha:
 | Mensageria          | Pub/Sub                              | global             | Tópico `password-reset-requests` + push subscription `password-reset-push` (ADR-42) |
 | Imagens Docker      | Artifact Registry                    | us-east1           | Pipeline de CI/deploy               |
 | Secrets             | Secret Manager                       | us-east1           | Injetados no Cloud Run              |
-| CI/CD               | GitHub Actions                       | —                  | Deploy automático no push para main |
+| CI/CD               | GitHub Actions                       | —                  | Deploy automático no push para main, só do que mudou |
 | E-mail              | Resend API                           | —                  | Domínio @buruna.com.br, DKIM/SPF/DMARC |
 | Monitoramento       | UptimeRobot                          | —                  | Alerta de downtime por e-mail       |
 | Domínio             | buruna.com.br (registro.br)          | —                  | TLS automático via Cloud Run        |

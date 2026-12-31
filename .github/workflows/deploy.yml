@@ -3,6 +3,9 @@ name: Deploy to Cloud Run
 on:
   push:
     branches: [main]
+  # publica tudo: refazer um deploy ou pegar atualização da imagem base
+  # (só na main: o botão do GitHub vem com a dev selecionada, e os jobs de deploy a recusam)
+  workflow_dispatch:
 
 env:
   PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -12,7 +15,36 @@ env:
   REGISTRY: us-east1-docker.pkg.dev
 
 jobs:
+  # sem base (workflow_dispatch não tem "before"), o script responde true para tudo
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      backend: ${{ steps.parts.outputs.backend }}
+      frontend: ${{ steps.parts.outputs.frontend }}
+      db_backup: ${{ steps.parts.outputs.db_backup }}
+    steps:
+      # Histórico completo: o diff precisa do commit base
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed parts
+        id: parts
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        # shell: bash liga o pipefail: sem ele, o tee esconderia uma falha do script
+        shell: bash
+        run: scripts/changed-parts.sh "$BASE_SHA" .github/workflows/deploy.yml | tee -a "$GITHUB_OUTPUT"
+
   deploy-backend:
+    needs: changes
+    # publica, a menos que a detecção tenha dito false: se ela falhar, publica tudo
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.backend != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -60,7 +92,12 @@ jobs:
             --quiet
 
   deploy-frontend:
-    needs: deploy-backend
+    needs: [changes, deploy-backend]
+    # backend pulado não impede o frontend; backend com falha ou cancelado, sim
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.frontend != 'false' &&
+      (needs.deploy-backend.result == 'success' || needs.deploy-backend.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -98,6 +135,10 @@ jobs:
   # backup diário do banco para o R2 (#202). Job à parte: uma falha aqui não barra o backend nem
   # o frontend
   deploy-db-backup:
+    needs: changes
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.db_backup != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
