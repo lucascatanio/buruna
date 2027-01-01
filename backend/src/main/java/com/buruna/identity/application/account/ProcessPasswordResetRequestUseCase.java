@@ -55,7 +55,8 @@ public class ProcessPasswordResetRequestUseCase {
             resetToken.setExpiresAt(OffsetDateTime.now().plusHours(1));
             passwordResetTokenRepository.save(resetToken);
 
-            String resetLink = appProperties.frontendUrl() + "/reset-password?token=" + rawToken;
+            // No fragmento: a query string iria para o log de requisições, na URL e no Referer.
+            String resetLink = appProperties.frontendUrl() + "/reset-password#token=" + rawToken;
             emailService.sendPasswordResetEmail(user.getEmail(), user.getUsername(), resetLink);
         });
     }

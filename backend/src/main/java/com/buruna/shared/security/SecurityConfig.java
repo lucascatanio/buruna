@@ -57,7 +57,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/2fa/authenticate").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/password/forgot").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/auth/password/reset-info").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/password/reset-info").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/password/reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/tags").authenticated()
                         .requestMatchers(HttpMethod.GET, "/tag-categories").authenticated()

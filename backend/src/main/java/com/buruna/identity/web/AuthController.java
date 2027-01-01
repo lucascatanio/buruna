@@ -3,6 +3,7 @@ package com.buruna.identity.web;
 import com.buruna.identity.application.account.AccountService;
 import com.buruna.identity.application.account.DeleteAccountUseCase;
 import com.buruna.identity.application.account.RegisterRequest;
+import com.buruna.identity.application.account.ResetInfoRequest;
 import com.buruna.identity.application.account.ResetPasswordRequest;
 import com.buruna.identity.application.account.TotpSetupResponse;
 import com.buruna.identity.application.authentication.AuthenticationService;
@@ -164,9 +165,10 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("/password/reset-info")
-    public ResponseEntity<Map<String, Boolean>> resetInfo(@RequestParam String token) {
-        boolean totpRequired = accountService.isResetTokenTotpRequired(token);
+    // POST para o token ir no corpo: na URL, ele ficaria no log de requisições.
+    @PostMapping("/password/reset-info")
+    public ResponseEntity<Map<String, Boolean>> resetInfo(@Valid @RequestBody ResetInfoRequest request) {
+        boolean totpRequired = accountService.isResetTokenTotpRequired(request.token());
         return ResponseEntity.ok(Map.of("totpRequired", totpRequired));
     }
 

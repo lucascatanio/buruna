@@ -354,8 +354,8 @@ como ancestral, e as duas divergiriam para sempre. PRs de feature para `dev` usa
      gcloud run services update buruna-backend --region us-east1 \
        --update-secrets=APP_PROXY_SECRET=buruna-proxy-secret:latest
      ```
-  4. Valide: `curl -i https://<backend>.run.app/api/auth/password/reset-info?token=x`
-     responde 403 e o mesmo caminho pelo frontend responde 200.
+  4. Valide: `curl -i --json '{"token":"x"}' https://<backend>.run.app/api/auth/password/reset-info`
+     responde 403 (o filtro recusa) e o mesmo caminho pelo frontend responde 401 (o token não existe).
 
   Rotação: crie uma versão nova do segredo e rode os dois `update-secrets` em seguida
   (há uma janela curta de 403 entre eles; o `:latest` só é lido ao subir a revisão).

@@ -1032,14 +1032,18 @@ class IdentityIntegrationTest {
     void resetInfo_validToken_returns200_totpNotRequired() throws Exception {
         String token = createResetToken(activeUser);
 
-        mockMvc.perform(get("/auth/password/reset-info").param("token", token))
+        mockMvc.perform(post("/auth/password/reset-info")
+                        .contentType(JSON)
+                        .content("{\"token\":\"" + token + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totpRequired").value(false));
     }
 
     @Test
     void resetInfo_invalidToken_returns401() throws Exception {
-        mockMvc.perform(get("/auth/password/reset-info").param("token", "nao-existe"))
+        mockMvc.perform(post("/auth/password/reset-info")
+                        .contentType(JSON)
+                        .content("{\"token\":\"nao-existe\"}"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -1050,7 +1054,9 @@ class IdentityIntegrationTest {
         prt.setUsedAt(OffsetDateTime.now());
         passwordResetTokenRepository.save(prt);
 
-        mockMvc.perform(get("/auth/password/reset-info").param("token", token))
+        mockMvc.perform(post("/auth/password/reset-info")
+                        .contentType(JSON)
+                        .content("{\"token\":\"" + token + "\"}"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -1061,7 +1067,9 @@ class IdentityIntegrationTest {
         prt.setExpiresAt(OffsetDateTime.now().minusMinutes(1));
         passwordResetTokenRepository.save(prt);
 
-        mockMvc.perform(get("/auth/password/reset-info").param("token", token))
+        mockMvc.perform(post("/auth/password/reset-info")
+                        .contentType(JSON)
+                        .content("{\"token\":\"" + token + "\"}"))
                 .andExpect(status().isUnauthorized());
     }
 
