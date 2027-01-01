@@ -75,6 +75,10 @@ BCrypt via `PasswordEncoder` do Spring Security — hashing adaptativo com salt
 automático, deliberadamente mais lento que SHA-256 para dificultar brute force.
 Decisão: [ADR-06](docs/ARCHITECTURE.md#adr-06).
 
+O link de reset leva o token no fragmento (`/reset-password#token=`), e a página o manda sempre no
+corpo de um `POST`. Na URL, ele iria para o log de requisições do Cloud Run, direto ou pelo
+`Referer`. O token vale 1 hora, serve uma vez, e o banco guarda só o SHA-256 dele.
+
 ## 2FA (TOTP)
 
 Compatível com Google Authenticator, Authy e qualquer app RFC 6238. Quando habilitado,
