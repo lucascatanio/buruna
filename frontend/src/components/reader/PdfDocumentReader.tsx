@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState, type ReactNode, type RefObject} from "react";
+import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject} from "react";
 import type {PDFDocumentProxy, PDFPageProxy, RenderTask} from "pdfjs-dist";
 import {openPdf, PdfRangeError} from "@/lib/pdfDocument";
 import {Loading} from "@/components/Loading";
@@ -198,10 +198,10 @@ interface ScrollPageProps {
     placeholderRatio: number;
     brightness: number;
     contrast: number;
-    onVisible: (pageNum: number) => void;
+    onVisibleChange: (pageNum: number, visible: boolean) => void;
 }
 
-function ScrollPage({pdf, pageNum, scrollRef, placeholderRatio, brightness, contrast, onVisible}: ScrollPageProps) {
+function ScrollPage({pdf, pageNum, scrollRef, placeholderRatio, brightness, contrast, onVisibleChange}: ScrollPageProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [ratio, setRatio] = useState(placeholderRatio);
@@ -273,7 +273,7 @@ function ScrollPage({pdf, pageNum, scrollRef, placeholderRatio, brightness, cont
 
         const visibleObserver = new IntersectionObserver(
             (entries) => {
-                if (entries[0].isIntersecting) onVisible(pageNum);
+                onVisibleChange(pageNum, entries[entries.length - 1].intersectionRatio >= 0.5);
             },
             {threshold: 0.5}
         );
@@ -285,7 +285,7 @@ function ScrollPage({pdf, pageNum, scrollRef, placeholderRatio, brightness, cont
             visibleObserver.disconnect();
             release();
         };
-    }, [pdf, pageNum, scrollRef, onVisible]);
+    }, [pdf, pageNum, scrollRef, onVisibleChange]);
 
     // A altura fica reservada mesmo sem desenho. Sem isso, todas as páginas vazias caberiam na
     // tela ao mesmo tempo e seriam renderizadas (e baixadas) de uma vez.
@@ -318,9 +318,9 @@ interface ScrollReaderProps {
 function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onPageChange, onComplete, pageJump}: ScrollReaderProps) {
     const pages = Array.from({length: pdf.numPages}, (_, i) => i + 1);
     const scrollRef = useRef<HTMLDivElement>(null);
-    const initialScrollRef = useRef(false);
     const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
     const currentPageRef = useRef(initialPage);
+    const visiblePagesRef = useRef(new Set<number>());
     const endRef = useRef<HTMLDivElement>(null);
     const endVisibleRef = useRef(false);
     const lastPageSeenRef = useRef(false);
@@ -348,27 +348,28 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
         if (endVisibleRef.current && lastPageSeenRef.current) onComplete?.();
     }, [onComplete]);
 
-    const handleVisible = useCallback((pageNum: number) => {
-        if (pageNum !== currentPageRef.current) {
-            currentPageRef.current = pageNum;
-            onPageChange(pageNum);
+    const handleVisibleChange = useCallback((pageNum: number, visible: boolean) => {
+        const visiblePages = visiblePagesRef.current;
+        if (visible) visiblePages.add(pageNum);
+        else visiblePages.delete(pageNum);
+
+        // no celular cabem duas ou mais páginas: a atual é a de cima
+        const topPage = Math.min(...visiblePages);
+        if (visiblePages.size > 0 && topPage !== currentPageRef.current) {
+            currentPageRef.current = topPage;
+            onPageChange(topPage);
         }
-        if (pageNum === pdf.numPages) {
+        if (visible && pageNum === pdf.numPages) {
             lastPageSeenRef.current = true;
             completeAtEnd();
         }
     }, [pdf.numPages, onPageChange, completeAtEnd]);
 
-    useEffect(() => {
-        if (placeholderRatio == null || initialScrollRef.current || initialPage <= 1) return;
-        const timer = setTimeout(() => {
-            const el = pageRefs.current[initialPage - 1];
-            if (el) {
-                el.scrollIntoView({behavior: "instant"});
-                initialScrollRef.current = true;
-            }
-        }, 500);
-        return () => clearTimeout(timer);
+    // Antes de a tela aparecer e de as páginas avisarem qual está visível; senão a primeira
+    // página passaria por atual e trocar de modo logo em seguida perderia o lugar.
+    useLayoutEffect(() => {
+        if (placeholderRatio == null || initialPage <= 1) return;
+        pageRefs.current[initialPage - 1]?.scrollIntoView({behavior: "instant"});
     }, [initialPage, placeholderRatio]);
 
     // jump to page from slider/input
@@ -418,7 +419,7 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
                         placeholderRatio={placeholderRatio}
                         brightness={brightness}
                         contrast={contrast}
-                        onVisible={handleVisible}
+                        onVisibleChange={handleVisibleChange}
                     />
                 </div>
             ))}
@@ -577,6 +578,13 @@ export function PdfDocumentReader({
         if (pdfRef.current) callbacksRef.current.onComplete(pdfRef.current.numPages);
     }, []);
 
+    function toggleMode() {
+        // o outro leitor monta do zero: começa na página atual, sem repetir o último salto
+        setInitialPage(currentPage);
+        setPageJump(null);
+        setMode(m => m === "paged" ? "scroll" : "paged");
+    }
+
     function handlePageJump(page: number) {
         if (!pdf) return;
         const clamped = Math.max(1, Math.min(pdf.numPages, page));
@@ -650,7 +658,7 @@ export function PdfDocumentReader({
                                 className="flex size-11 items-center justify-center rounded-sm text-paper/70 transition-colors hover:bg-paper/10 hover:text-paper"
                                 aria-label={mode === "paged" ? "Mudar para scroll contínuo" : "Mudar para página a página"}
                                 title={mode === "paged" ? "Mudar para scroll contínuo" : "Mudar para página a página"}
-                                onClick={() => setMode(m => m === "paged" ? "scroll" : "paged")}
+                                onClick={toggleMode}
                             >
                                 {mode === "paged"
                                     ? <AlignJustify className="w-5 h-5"/>
