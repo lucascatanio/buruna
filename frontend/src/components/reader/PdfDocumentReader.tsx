@@ -1,5 +1,5 @@
-import {useCallback, useEffect, useRef, useState, type ReactNode} from "react";
-import type {PDFDocumentProxy, RenderTask} from "pdfjs-dist";
+import {useCallback, useEffect, useRef, useState, type ReactNode, type RefObject} from "react";
+import type {PDFDocumentProxy, PDFPageProxy, RenderTask} from "pdfjs-dist";
 import {openPdf, PdfRangeError} from "@/lib/pdfDocument";
 import {Loading} from "@/components/Loading";
 import {
@@ -192,53 +192,84 @@ function PagedReader({pdf, initialPage, brightness, contrast, onPageChange, onCo
 interface ScrollPageProps {
     pdf: PDFDocumentProxy;
     pageNum: number;
-    // altura/largura usada como placeholder até a página ser renderizada
+    // quem rola: as margens dos observers só valem em relação a ele, não à janela
+    scrollRef: RefObject<HTMLDivElement | null>;
+    // altura/largura reservada até a proporção real da página ser conhecida
     placeholderRatio: number;
     brightness: number;
     contrast: number;
     onVisible: (pageNum: number) => void;
 }
 
-function ScrollPage({pdf, pageNum, placeholderRatio, brightness, contrast, onVisible}: ScrollPageProps) {
+function ScrollPage({pdf, pageNum, scrollRef, placeholderRatio, brightness, contrast, onVisible}: ScrollPageProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const renderedRef = useRef(false);
-    const [rendered, setRendered] = useState(false);
+    const [ratio, setRatio] = useState(placeholderRatio);
 
-    // IntersectionObserver: renderiza quando entra no viewport
+    // Só as páginas próximas da tela ficam desenhadas: um canvas chega a mais de 100 MB no
+    // celular, e guardar todas as já lidas derruba a aba.
     useEffect(() => {
         const el = containerRef.current;
-        if (!el) return;
+        const canvas = canvasRef.current;
+        if (!el || !canvas) return;
 
-        const renderObserver = new IntersectionObserver(
-            async (entries) => {
-                if (entries[0].isIntersecting && !renderedRef.current) {
-                    renderedRef.current = true;
-                    renderObserver.disconnect();
-                    try {
-                        const page = await pdf.getPage(pageNum);
-                        const containerWidth = el.clientWidth || 700;
-                        const dpr = Math.min(window.devicePixelRatio || 1, 3);
-                        const viewport = page.getViewport({scale: 1});
-                        const scale = containerWidth / viewport.width;
-                        const renderViewport = page.getViewport({scale: Math.max(scale, 1.5) * dpr});
-                        const displayViewport = page.getViewport({scale: scale});
-                        const canvas = canvasRef.current!;
-                        canvas.width = renderViewport.width;
-                        canvas.height = renderViewport.height;
-                        canvas.style.width = `${displayViewport.width}px`;
-                        canvas.style.height = `${displayViewport.height}px`;
-                        const ctx2d = canvas.getContext("2d")!;
-                        await page.render({canvasContext: ctx2d, viewport: renderViewport}).promise;
-                        setRendered(true);
-                    } catch (e) {
-                        console.error(`Erro ao renderizar página ${pageNum}:`, e);
-                    }
+        let near = false;
+        let measured = false;
+        let page: PDFPageProxy | null = null;
+        let task: RenderTask | null = null;
+
+        async function draw() {
+            try {
+                page = await pdf.getPage(pageNum);
+                // saiu de perto durante a espera, ou outra chamada já está desenhando
+                if (!near || task || !el || !canvas) return;
+                const dpr = Math.min(window.devicePixelRatio || 1, 3);
+                const viewport = page.getViewport({scale: 1});
+                const scale = (el.clientWidth || 700) / viewport.width;
+                const renderViewport = page.getViewport({scale: Math.max(scale, 1.5) * dpr});
+                measured = true;
+                setRatio(viewport.height / viewport.width);
+                canvas.width = renderViewport.width;
+                canvas.height = renderViewport.height;
+                task = page.render({canvasContext: canvas.getContext("2d")!, viewport: renderViewport});
+                await task.promise;
+            } catch (e) {
+                if ((e as Error).name !== "RenderingCancelledException") {
+                    console.error(`Erro ao renderizar página ${pageNum}:`, e);
                 }
+            }
+        }
+
+        function release() {
+            near = false;
+            task?.cancel();
+            task = null;
+            canvas!.width = 0;
+            canvas!.height = 0;
+            page?.cleanup();
+        }
+
+        const nearObserver = new IntersectionObserver(
+            (entries) => {
+                if (!entries[entries.length - 1].isIntersecting) return release();
+                near = true;
+                // acima da tela, a primeira medida muda a altura e empurraria a leitura
+                if (measured) draw();
             },
-            {rootMargin: "300px 0px"}
+            {root: scrollRef.current, rootMargin: "300px 0px"}
         );
-        renderObserver.observe(el);
+        nearObserver.observe(el);
+
+        const aheadObserver = new IntersectionObserver(
+            (entries) => {
+                if (!entries[entries.length - 1].isIntersecting) return;
+                // este aviso pode chegar antes do nearObserver: a ordem entre observers não é garantida
+                near = true;
+                draw();
+            },
+            {root: scrollRef.current, rootMargin: "0px 0px 300px"}
+        );
+        aheadObserver.observe(el);
 
         const visibleObserver = new IntersectionObserver(
             (entries) => {
@@ -249,18 +280,20 @@ function ScrollPage({pdf, pageNum, placeholderRatio, brightness, contrast, onVis
         visibleObserver.observe(el);
 
         return () => {
-            renderObserver.disconnect();
+            nearObserver.disconnect();
+            aheadObserver.disconnect();
             visibleObserver.disconnect();
+            release();
         };
-    }, [pdf, pageNum, onVisible]);
+    }, [pdf, pageNum, scrollRef, onVisible]);
 
-    // Sem altura reservada, todas as páginas ainda vazias caberiam no viewport ao mesmo
-    // tempo e seriam renderizadas (e baixadas) de uma vez.
+    // A altura fica reservada mesmo sem desenho. Sem isso, todas as páginas vazias caberiam na
+    // tela ao mesmo tempo e seriam renderizadas (e baixadas) de uma vez.
     return (
         <div
             ref={containerRef}
             className="w-full max-w-3xl mx-auto mb-1"
-            style={rendered ? undefined : {aspectRatio: `1 / ${placeholderRatio}`}}
+            style={{aspectRatio: `1 / ${ratio}`}}
         >
             <canvas
                 ref={canvasRef}
@@ -284,10 +317,13 @@ interface ScrollReaderProps {
 
 function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onPageChange, onComplete, pageJump}: ScrollReaderProps) {
     const pages = Array.from({length: pdf.numPages}, (_, i) => i + 1);
+    const scrollRef = useRef<HTMLDivElement>(null);
     const initialScrollRef = useRef(false);
     const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
     const currentPageRef = useRef(initialPage);
     const endRef = useRef<HTMLDivElement>(null);
+    const endVisibleRef = useRef(false);
+    const lastPageSeenRef = useRef(false);
     const [placeholderRatio, setPlaceholderRatio] = useState<number | null>(null);
 
     useEffect(() => {
@@ -306,12 +342,22 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
         };
     }, [pdf]);
 
+    // O fim só vale depois que a última página foi vista. Os dois avisos vêm de observers
+    // diferentes, em qualquer ordem, então a condição é conferida na chegada de cada um.
+    const completeAtEnd = useCallback(() => {
+        if (endVisibleRef.current && lastPageSeenRef.current) onComplete?.();
+    }, [onComplete]);
+
     const handleVisible = useCallback((pageNum: number) => {
         if (pageNum !== currentPageRef.current) {
             currentPageRef.current = pageNum;
             onPageChange(pageNum);
         }
-    }, [onPageChange]);
+        if (pageNum === pdf.numPages) {
+            lastPageSeenRef.current = true;
+            completeAtEnd();
+        }
+    }, [pdf.numPages, onPageChange, completeAtEnd]);
 
     useEffect(() => {
         if (placeholderRatio == null || initialScrollRef.current || initialPage <= 1) return;
@@ -329,26 +375,27 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
     useEffect(() => {
         if (pageJump != null) {
             const el = pageRefs.current[pageJump.page - 1];
-            if (el) el.scrollIntoView({behavior: "smooth"});
+            // sem animação: ela desenharia as páginas do caminho, e a altura real delas tiraria
+            // o destino do lugar
+            if (el) el.scrollIntoView({behavior: "instant"});
         }
     }, [pageJump]);
 
     // completion: sentinel at bottom becomes visible after last page
     useEffect(() => {
         const el = endRef.current;
-        if (!el || !onComplete) return;
+        if (!el) return;
         const observer = new IntersectionObserver(
             (entries) => {
-                if (entries[0].isIntersecting && currentPageRef.current >= pdf.numPages) {
-                    onComplete();
-                }
+                endVisibleRef.current = entries[entries.length - 1].isIntersecting;
+                completeAtEnd();
             },
             {threshold: 1.0}
         );
         observer.observe(el);
         return () => observer.disconnect();
         // placeholderRatio: o sentinela só existe depois que a proporção é conhecida
-    }, [pdf.numPages, onComplete, placeholderRatio]);
+    }, [completeAtEnd, placeholderRatio]);
 
     if (placeholderRatio == null) {
         return (
@@ -359,7 +406,7 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
     }
 
     return (
-        <div className="flex-1 overflow-y-auto px-2 py-2">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-2 py-2">
             {pages.map((pageNum) => (
                 <div key={pageNum} ref={(el) => {
                     pageRefs.current[pageNum - 1] = el;
@@ -367,6 +414,7 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
                     <ScrollPage
                         pdf={pdf}
                         pageNum={pageNum}
+                        scrollRef={scrollRef}
                         placeholderRatio={placeholderRatio}
                         brightness={brightness}
                         contrast={contrast}
