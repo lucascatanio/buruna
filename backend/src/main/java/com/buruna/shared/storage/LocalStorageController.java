@@ -83,10 +83,10 @@ public class LocalStorageController {
         String[] ranges = rangeHeader.substring("bytes=".length()).split("-");
         long start = Long.parseLong(ranges[0]);
         long end = ranges.length > 1 && !ranges[1].isEmpty()
-                ? Long.parseLong(ranges[1])
+                ? Math.min(Long.parseLong(ranges[1]), fileLength - 1)
                 : fileLength - 1;
 
-        if (start >= fileLength || end >= fileLength || start > end) {
+        if (start >= fileLength || start > end) {
             return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE).build();
         }
 

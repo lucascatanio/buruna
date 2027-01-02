@@ -1,6 +1,6 @@
-import {useCallback, useEffect, useRef, useState, type ReactNode} from "react";
-import * as pdfjsLib from "pdfjs-dist";
-import type {PDFDocumentProxy, RenderTask} from "pdfjs-dist";
+import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject} from "react";
+import type {PDFDocumentProxy, PDFPageProxy, RenderTask} from "pdfjs-dist";
+import {openPdf, PdfRangeError} from "@/lib/pdfDocument";
 import {Loading} from "@/components/Loading";
 import {
     ArrowLeft,
@@ -13,33 +13,7 @@ import {
     Loader2,
 } from "lucide-react";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-
 type ReadMode = "paged" | "scroll";
-
-// Abre o PDF baixando só os trechos (range requests) das páginas que forem renderizadas.
-// Sem disableAutoFetch o pdf.js continuaria baixando o arquivo inteiro em segundo plano,
-// o que custa dados no 4G para quem lê poucas páginas.
-function openPdf(url: string): Promise<PDFDocumentProxy> {
-    return pdfjsLib.getDocument({
-        url,
-        withCredentials: false,
-        cMapUrl: "/cmaps/",
-        cMapPacked: true,
-        rangeChunkSize: 131072,
-        disableAutoFetch: true,
-        disableStream: true,
-        // sem eval/new Function: o CSP não libera 'unsafe-eval'
-        isEvalSupported: false,
-    }).promise;
-}
-
-// URL assinada vencida: o GCS recusa o range request com 400 ou 403. Como o PDF não é
-// mais baixado inteiro de uma vez, isso pode acontecer no meio da leitura.
-function isExpiredUrlError(e: unknown): boolean {
-    const err = e as { name?: string; status?: number } | null;
-    return err?.name === "UnexpectedResponseException" && (err.status === 400 || err.status === 403);
-}
 
 // intervalo mínimo entre duas recargas: se a URL nova falhar logo em seguida, o problema
 // não é expiração e insistir só repetiria o erro
@@ -59,11 +33,10 @@ interface PagedReaderProps {
     contrast: number;
     onPageChange: (p: number) => void;
     onComplete?: () => void;
-    onFetchError: (e: unknown, source: PDFDocumentProxy) => void;
     pageJump?: PageJump | null;
 }
 
-function PagedReader({pdf, initialPage, brightness, contrast, onPageChange, onComplete, onFetchError, pageJump}: PagedReaderProps) {
+function PagedReader({pdf, initialPage, brightness, contrast, onPageChange, onComplete, pageJump}: PagedReaderProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const renderTaskRef = useRef<RenderTask | null>(null);
     const [currentPage, setCurrentPage] = useState(initialPage);
@@ -109,12 +82,11 @@ function PagedReader({pdf, initialPage, brightness, contrast, onPageChange, onCo
         } catch (e: any) {
             if (e?.name !== "RenderingCancelledException") {
                 console.error("Render error:", e);
-                onFetchError(e, pdf);
             }
         } finally {
             if (seq === renderSeqRef.current) setRendering(false);
         }
-    }, [pdf, onFetchError]);
+    }, [pdf]);
 
     useEffect(() => {
         renderPage(currentPage);
@@ -220,77 +192,108 @@ function PagedReader({pdf, initialPage, brightness, contrast, onPageChange, onCo
 interface ScrollPageProps {
     pdf: PDFDocumentProxy;
     pageNum: number;
-    // altura/largura usada como placeholder até a página ser renderizada
+    // quem rola: as margens dos observers só valem em relação a ele, não à janela
+    scrollRef: RefObject<HTMLDivElement | null>;
+    // altura/largura reservada até a proporção real da página ser conhecida
     placeholderRatio: number;
     brightness: number;
     contrast: number;
-    onVisible: (pageNum: number) => void;
-    onFetchError: (e: unknown, source: PDFDocumentProxy) => void;
+    onVisibleChange: (pageNum: number, visible: boolean) => void;
 }
 
-function ScrollPage({pdf, pageNum, placeholderRatio, brightness, contrast, onVisible, onFetchError}: ScrollPageProps) {
+function ScrollPage({pdf, pageNum, scrollRef, placeholderRatio, brightness, contrast, onVisibleChange}: ScrollPageProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const renderedRef = useRef(false);
-    const [rendered, setRendered] = useState(false);
+    const [ratio, setRatio] = useState(placeholderRatio);
 
-    // IntersectionObserver: renderiza quando entra no viewport
+    // Só as páginas próximas da tela ficam desenhadas: um canvas chega a mais de 100 MB no
+    // celular, e guardar todas as já lidas derruba a aba.
     useEffect(() => {
         const el = containerRef.current;
-        if (!el) return;
+        const canvas = canvasRef.current;
+        if (!el || !canvas) return;
 
-        const renderObserver = new IntersectionObserver(
-            async (entries) => {
-                if (entries[0].isIntersecting && !renderedRef.current) {
-                    renderedRef.current = true;
-                    renderObserver.disconnect();
-                    try {
-                        const page = await pdf.getPage(pageNum);
-                        const containerWidth = el.clientWidth || 700;
-                        const dpr = Math.min(window.devicePixelRatio || 1, 3);
-                        const viewport = page.getViewport({scale: 1});
-                        const scale = containerWidth / viewport.width;
-                        const renderViewport = page.getViewport({scale: Math.max(scale, 1.5) * dpr});
-                        const displayViewport = page.getViewport({scale: scale});
-                        const canvas = canvasRef.current!;
-                        canvas.width = renderViewport.width;
-                        canvas.height = renderViewport.height;
-                        canvas.style.width = `${displayViewport.width}px`;
-                        canvas.style.height = `${displayViewport.height}px`;
-                        const ctx2d = canvas.getContext("2d")!;
-                        await page.render({canvasContext: ctx2d, viewport: renderViewport}).promise;
-                        setRendered(true);
-                    } catch (e) {
-                        console.error(`Erro ao renderizar página ${pageNum}:`, e);
-                        onFetchError(e, pdf);
-                    }
+        let near = false;
+        let measured = false;
+        let page: PDFPageProxy | null = null;
+        let task: RenderTask | null = null;
+
+        async function draw() {
+            try {
+                page = await pdf.getPage(pageNum);
+                // saiu de perto durante a espera, ou outra chamada já está desenhando
+                if (!near || task || !el || !canvas) return;
+                const dpr = Math.min(window.devicePixelRatio || 1, 3);
+                const viewport = page.getViewport({scale: 1});
+                const scale = (el.clientWidth || 700) / viewport.width;
+                const renderViewport = page.getViewport({scale: Math.max(scale, 1.5) * dpr});
+                measured = true;
+                setRatio(viewport.height / viewport.width);
+                canvas.width = renderViewport.width;
+                canvas.height = renderViewport.height;
+                task = page.render({canvasContext: canvas.getContext("2d")!, viewport: renderViewport});
+                await task.promise;
+            } catch (e) {
+                if ((e as Error).name !== "RenderingCancelledException") {
+                    console.error(`Erro ao renderizar página ${pageNum}:`, e);
                 }
+            }
+        }
+
+        function release() {
+            near = false;
+            task?.cancel();
+            task = null;
+            canvas!.width = 0;
+            canvas!.height = 0;
+            page?.cleanup();
+        }
+
+        const nearObserver = new IntersectionObserver(
+            (entries) => {
+                if (!entries[entries.length - 1].isIntersecting) return release();
+                near = true;
+                // acima da tela, a primeira medida muda a altura e empurraria a leitura
+                if (measured) draw();
             },
-            {rootMargin: "300px 0px"}
+            {root: scrollRef.current, rootMargin: "300px 0px"}
         );
-        renderObserver.observe(el);
+        nearObserver.observe(el);
+
+        const aheadObserver = new IntersectionObserver(
+            (entries) => {
+                if (!entries[entries.length - 1].isIntersecting) return;
+                // este aviso pode chegar antes do nearObserver: a ordem entre observers não é garantida
+                near = true;
+                draw();
+            },
+            {root: scrollRef.current, rootMargin: "0px 0px 300px"}
+        );
+        aheadObserver.observe(el);
 
         const visibleObserver = new IntersectionObserver(
             (entries) => {
-                if (entries[0].isIntersecting) onVisible(pageNum);
+                onVisibleChange(pageNum, entries[entries.length - 1].intersectionRatio >= 0.5);
             },
             {threshold: 0.5}
         );
         visibleObserver.observe(el);
 
         return () => {
-            renderObserver.disconnect();
+            nearObserver.disconnect();
+            aheadObserver.disconnect();
             visibleObserver.disconnect();
+            release();
         };
-    }, [pdf, pageNum, onVisible, onFetchError]);
+    }, [pdf, pageNum, scrollRef, onVisibleChange]);
 
-    // Sem altura reservada, todas as páginas ainda vazias caberiam no viewport ao mesmo
-    // tempo e seriam renderizadas (e baixadas) de uma vez.
+    // A altura fica reservada mesmo sem desenho. Sem isso, todas as páginas vazias caberiam na
+    // tela ao mesmo tempo e seriam renderizadas (e baixadas) de uma vez.
     return (
         <div
             ref={containerRef}
             className="w-full max-w-3xl mx-auto mb-1"
-            style={rendered ? undefined : {aspectRatio: `1 / ${placeholderRatio}`}}
+            style={{aspectRatio: `1 / ${ratio}`}}
         >
             <canvas
                 ref={canvasRef}
@@ -309,16 +312,18 @@ interface ScrollReaderProps {
     contrast: number;
     onPageChange: (p: number) => void;
     onComplete?: () => void;
-    onFetchError: (e: unknown, source: PDFDocumentProxy) => void;
     pageJump?: PageJump | null;
 }
 
-function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onPageChange, onComplete, onFetchError, pageJump}: ScrollReaderProps) {
+function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onPageChange, onComplete, pageJump}: ScrollReaderProps) {
     const pages = Array.from({length: pdf.numPages}, (_, i) => i + 1);
-    const initialScrollRef = useRef(false);
+    const scrollRef = useRef<HTMLDivElement>(null);
     const pageRefs = useRef<(HTMLDivElement | null)[]>([]);
     const currentPageRef = useRef(initialPage);
+    const visiblePagesRef = useRef(new Set<number>());
     const endRef = useRef<HTMLDivElement>(null);
+    const endVisibleRef = useRef(false);
+    const lastPageSeenRef = useRef(false);
     const [placeholderRatio, setPlaceholderRatio] = useState<number | null>(null);
 
     useEffect(() => {
@@ -328,59 +333,70 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
                 const viewport = page.getViewport({scale: 1});
                 if (!cancelled) setPlaceholderRatio(viewport.height / viewport.width);
             })
-            .catch((e) => {
+            .catch(() => {
                 // sem a proporção real, assume A4 retrato
                 if (!cancelled) setPlaceholderRatio(Math.SQRT2);
-                onFetchError(e, pdf);
             });
         return () => {
             cancelled = true;
         };
-    }, [pdf, onFetchError]);
+    }, [pdf]);
 
-    const handleVisible = useCallback((pageNum: number) => {
-        if (pageNum !== currentPageRef.current) {
-            currentPageRef.current = pageNum;
-            onPageChange(pageNum);
+    // O fim só vale depois que a última página foi vista. Os dois avisos vêm de observers
+    // diferentes, em qualquer ordem, então a condição é conferida na chegada de cada um.
+    const completeAtEnd = useCallback(() => {
+        if (endVisibleRef.current && lastPageSeenRef.current) onComplete?.();
+    }, [onComplete]);
+
+    const handleVisibleChange = useCallback((pageNum: number, visible: boolean) => {
+        const visiblePages = visiblePagesRef.current;
+        if (visible) visiblePages.add(pageNum);
+        else visiblePages.delete(pageNum);
+
+        // no celular cabem duas ou mais páginas: a atual é a de cima
+        const topPage = Math.min(...visiblePages);
+        if (visiblePages.size > 0 && topPage !== currentPageRef.current) {
+            currentPageRef.current = topPage;
+            onPageChange(topPage);
         }
-    }, [onPageChange]);
+        if (visible && pageNum === pdf.numPages) {
+            lastPageSeenRef.current = true;
+            completeAtEnd();
+        }
+    }, [pdf.numPages, onPageChange, completeAtEnd]);
 
-    useEffect(() => {
-        if (placeholderRatio == null || initialScrollRef.current || initialPage <= 1) return;
-        const timer = setTimeout(() => {
-            const el = pageRefs.current[initialPage - 1];
-            if (el) {
-                el.scrollIntoView({behavior: "instant"});
-                initialScrollRef.current = true;
-            }
-        }, 500);
-        return () => clearTimeout(timer);
+    // Antes de a tela aparecer e de as páginas avisarem qual está visível; senão a primeira
+    // página passaria por atual e trocar de modo logo em seguida perderia o lugar.
+    useLayoutEffect(() => {
+        if (placeholderRatio == null || initialPage <= 1) return;
+        pageRefs.current[initialPage - 1]?.scrollIntoView({behavior: "instant"});
     }, [initialPage, placeholderRatio]);
 
     // jump to page from slider/input
     useEffect(() => {
         if (pageJump != null) {
             const el = pageRefs.current[pageJump.page - 1];
-            if (el) el.scrollIntoView({behavior: "smooth"});
+            // sem animação: ela desenharia as páginas do caminho, e a altura real delas tiraria
+            // o destino do lugar
+            if (el) el.scrollIntoView({behavior: "instant"});
         }
     }, [pageJump]);
 
     // completion: sentinel at bottom becomes visible after last page
     useEffect(() => {
         const el = endRef.current;
-        if (!el || !onComplete) return;
+        if (!el) return;
         const observer = new IntersectionObserver(
             (entries) => {
-                if (entries[0].isIntersecting && currentPageRef.current >= pdf.numPages) {
-                    onComplete();
-                }
+                endVisibleRef.current = entries[entries.length - 1].isIntersecting;
+                completeAtEnd();
             },
             {threshold: 1.0}
         );
         observer.observe(el);
         return () => observer.disconnect();
         // placeholderRatio: o sentinela só existe depois que a proporção é conhecida
-    }, [pdf.numPages, onComplete, placeholderRatio]);
+    }, [completeAtEnd, placeholderRatio]);
 
     if (placeholderRatio == null) {
         return (
@@ -391,7 +407,7 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
     }
 
     return (
-        <div className="flex-1 overflow-y-auto px-2 py-2">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-2 py-2">
             {pages.map((pageNum) => (
                 <div key={pageNum} ref={(el) => {
                     pageRefs.current[pageNum - 1] = el;
@@ -399,11 +415,11 @@ function ScrollReader({pdf, initialPage, loadingLabel, brightness, contrast, onP
                     <ScrollPage
                         pdf={pdf}
                         pageNum={pageNum}
+                        scrollRef={scrollRef}
                         placeholderRatio={placeholderRatio}
                         brightness={brightness}
                         contrast={contrast}
-                        onVisible={handleVisible}
-                        onFetchError={onFetchError}
+                        onVisibleChange={handleVisibleChange}
                     />
                 </div>
             ))}
@@ -486,18 +502,18 @@ export function PdfDocumentReader({
         pdfRef.current?.destroy();
     }, []);
 
-    const handleFetchError = useCallback(async (e: unknown, source: PDFDocumentProxy) => {
+    const handleRangeError = useCallback(async function onRangeError(e: PdfRangeError, source: PDFDocumentProxy) {
         // erro de um documento que já foi trocado: a recarga já aconteceu
-        if (!isExpiredUrlError(e) || source !== pdfRef.current || reloadingRef.current) return;
-        // a URL recém-gerada também falhou: não insiste em laço
-        if (Date.now() - lastReloadAtRef.current < RELOAD_COOLDOWN_MS) {
+        if (source !== pdfRef.current || reloadingRef.current) return;
+        // a rede não voltou, ou a URL recém-gerada também falhou: não insiste em laço
+        if (!e.expiredUrl || Date.now() - lastReloadAtRef.current < RELOAD_COOLDOWN_MS) {
             setLoadError("Não foi possível continuar carregando o arquivo. Feche o leitor e abra de novo.");
             return;
         }
         reloadingRef.current = true;
         lastReloadAtRef.current = Date.now();
         try {
-            const doc = await openPdf(await callbacksRef.current.fetchFreshUrl());
+            const doc = await openPdf(await callbacksRef.current.fetchFreshUrl(), onRangeError);
             const previous = pdfRef.current;
             pdfRef.current = doc;
             setInitialPage(currentPageRef.current);
@@ -519,11 +535,11 @@ export function PdfDocumentReader({
         async function open() {
             let doc: PDFDocumentProxy;
             try {
-                doc = await openPdf(initialUrl);
+                doc = await openPdf(initialUrl, handleRangeError);
             } catch (e) {
                 // URL vencida antes do previsto (veio de cache): pede uma nova, uma vez
-                if (!isExpiredUrlError(e)) throw e;
-                doc = await openPdf(await callbacksRef.current.fetchFreshUrl());
+                if (!(e instanceof PdfRangeError && e.expiredUrl)) throw e;
+                doc = await openPdf(await callbacksRef.current.fetchFreshUrl(), handleRangeError);
             }
             if (cancelled) {
                 doc.destroy();
@@ -539,7 +555,7 @@ export function PdfDocumentReader({
         return () => {
             cancelled = true;
         };
-    }, [initialUrl]);
+    }, [initialUrl, handleRangeError]);
 
     // controles desaparecem após 3s sem interação
     function showControlsTemporarily() {
@@ -561,6 +577,13 @@ export function PdfDocumentReader({
         setShowCompletion(true);
         if (pdfRef.current) callbacksRef.current.onComplete(pdfRef.current.numPages);
     }, []);
+
+    function toggleMode() {
+        // o outro leitor monta do zero: começa na página atual, sem repetir o último salto
+        setInitialPage(currentPage);
+        setPageJump(null);
+        setMode(m => m === "paged" ? "scroll" : "paged");
+    }
 
     function handlePageJump(page: number) {
         if (!pdf) return;
@@ -635,7 +658,7 @@ export function PdfDocumentReader({
                                 className="flex size-11 items-center justify-center rounded-sm text-paper/70 transition-colors hover:bg-paper/10 hover:text-paper"
                                 aria-label={mode === "paged" ? "Mudar para scroll contínuo" : "Mudar para página a página"}
                                 title={mode === "paged" ? "Mudar para scroll contínuo" : "Mudar para página a página"}
-                                onClick={() => setMode(m => m === "paged" ? "scroll" : "paged")}
+                                onClick={toggleMode}
                             >
                                 {mode === "paged"
                                     ? <AlignJustify className="w-5 h-5"/>
@@ -729,7 +752,6 @@ export function PdfDocumentReader({
                     contrast={contrast}
                     onPageChange={setCurrentPage}
                     onComplete={handleComplete}
-                    onFetchError={handleFetchError}
                     pageJump={pageJump}
                 />
             ) : (
@@ -742,7 +764,6 @@ export function PdfDocumentReader({
                     contrast={contrast}
                     onPageChange={setCurrentPage}
                     onComplete={handleComplete}
-                    onFetchError={handleFetchError}
                     pageJump={pageJump}
                 />
             )}

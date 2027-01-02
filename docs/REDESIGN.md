@@ -22,8 +22,8 @@
 
 | Fica | Sai |
 |---|---|
-| Cadastro com aprovação do ADMIN **ou** por convite; login com senha ou Google | Coleção privada e quota |
-| 2FA por TOTP (só conta com senha) e reset de senha | Submissão de obra com arquivo e promoção |
+| Cadastro com e-mail confirmado e aprovação do ADMIN, **ou** por convite; login com senha ou Google | Coleção privada e quota |
+| 2FA por TOTP (só conta com senha), com códigos de recuperação, e reset de senha | Submissão de obra com arquivo e promoção |
 | Papéis `USER`, `COLLABORATOR`, `ADMIN` | Volume (PDF inteiro) como unidade de leitura |
 | Catálogo: obra, capítulo (`PAGES` ou `FILE`), tags, idiomas | Inatividade automática (75/90 dias) |
 | Upload de capítulo (CBZ, CBR, PDF) e de livro (PDF, EPUB) por COLLABORATOR e ADMIN | Contexto `admin` como módulo |
@@ -89,7 +89,7 @@ Postgres na VM. Mudam a linguagem, o recorte do domínio, os arquivos (GCS → R
 
 | Módulo | Responsabilidade | Agregados |
 |---|---|---|
-| **Identity** | Cadastro por aprovação ou convite, login com senha e Google, 2FA, papéis, reset de senha, exclusão e anonimização | `User`, `Invitation`, `RefreshToken` |
+| **Identity** | Cadastro por aprovação ou convite, login com senha e Google, sessões, 2FA, papéis, desativação manual, reset de senha, exclusão e anonimização | `User`, `Invitation`, `RefreshToken` |
 | **Catalog** | Obra, capítulo e seu ciclo `PROCESSING → PUBLISHED / FAILED / UNPUBLISHED`, tags, idiomas, upload em duas fases | `Work`, `Chapter`, `Tag` |
 | **Reading** | Manifesto do capítulo com URLs assinadas, progresso (página ou CFI), histórico | `ReadingProgress`, `ReadingHistory` |
 | **Engagement** | Avaliação e lista de leitura | `Rating`, `ReadingListEntry` |
@@ -260,6 +260,9 @@ gerado.
 
 ### 6.1 Entrada de usuário
 
+As regras completas estão na [spec do Identity](../specs/006-modulo-identity/spec.md) (#196).
+Aqui fica o desenho.
+
 ```mermaid
 sequenceDiagram
     actor V as Visitante
@@ -267,27 +270,59 @@ sequenceDiagram
     actor A as ADMIN
     alt com convite
         A->>API: POST /admin/invitations {email?}
-        API-)V: e-mail com link (token guardado só como hash)
+        API-->>A: link, mostrado uma vez (token guardado só como hash)
+        opt com e-mail
+            API-)V: e-mail com o link
+        end
         V->>API: cadastro (senha ou Google) com o token
         API->>API: User ACTIVE, convite consumido
-    else sem convite
-        V->>API: cadastro (senha + Turnstile, ou Google)
+    else sem convite, com senha
+        V->>API: cadastro (senha + Turnstile)
+        API-)V: e-mail com link de confirmação (24 h)
+        V->>API: confirma o e-mail
         API->>API: User PENDING
+    else sem convite, com Google
+        V->>API: login Google de e-mail desconhecido
+        V->>API: completa o cadastro (nome e apresentação)
+        API->>API: User PENDING
+    end
+    opt User PENDING
         API-)A: e-mail aos ADMINs
         A->>API: POST /admin/users/{id}/approve
         API->>API: User ACTIVE
     end
 ```
 
-Login com Google de e-mail desconhecido segue o mesmo caminho: sem convite, nasce `PENDING`.
-TOTP vale só para login com senha; quem entra pelo Google conta com o 2FA do Google. Uma
-conta pode ter os dois métodos vinculados.
+O `email` do convite só serve para a entrega: entra quem usar o link primeiro, com o e-mail que
+quiser.
+
+**Google em conta que já existe.** Uma conta pode ter os dois métodos. O primeiro login com
+Google com o e-mail de uma conta existente vincula as duas:
+
+| Conta existente | O que pede para vincular |
+|---|---|
+| E-mail confirmado, sem 2FA | nada |
+| E-mail confirmado, com 2FA | o código, uma vez |
+| E-mail não confirmado (toda conta da v2) | a senha, e o código se houver 2FA |
+
+Sem essa diferença, quem cadastrou uma senha com o e-mail de outra pessoa continuaria entrando na
+conta dela, e a conta Google contornaria o 2FA que o reset de senha exige.
+
+**2FA.** TOTP vale só para login com senha; quem entra por um Google já vinculado conta com o 2FA
+do Google. Ao ligar o 2FA, a pessoa recebe códigos de recuperação de uso único. Isso substitui, na
+v3, a parte do ADR-30 que dispensa esses códigos. Quem só usa Google cria a primeira senha pelo
+link de reset.
 
 **Sessões.** Hoje o login apaga os refresh tokens do usuário, então só vale uma sessão por
 vez. Na v3 cada dispositivo tem a sua (celular e PC ao mesmo tempo), e o usuário vê as sessões
 ativas e pode revogá-las. A rotação tem de aguentar duas abas do mesmo navegador renovando
 juntas, porque elas dividem o cookie: o token recém-substituído vale por alguns segundos, em
-vez de a segunda renovação responder 500 ou deslogar.
+vez de a segunda renovação responder 500 ou deslogar. O access token dura 15 minutos (1 hora na
+v2), e a renovação confere a conta: é o prazo máximo para valer uma mudança de papel, uma
+desativação ou uma sessão revogada.
+
+**Desativação.** A automática, por inatividade, sai. O ADMIN continua podendo desativar e
+reativar uma conta à mão (`ACTIVE ⇄ INACTIVE`).
 
 ### 6.2 Sugestão de obra
 
@@ -387,6 +422,10 @@ os `AspNet*` padrão.
 A FK `works.owner_id → users RESTRICT` de hoje deixa de existir. A proteção que ela dava (não
 apagar usuário com conteúdo) já vem da anonimização, que nunca apaga a linha.
 
+Faltam na tabela do `identity` o pedido à espera de confirmação do e-mail e os códigos de
+recuperação do 2FA. O plano da #196 decide onde cada um fica. O token do link de
+confirmação e os códigos são guardados só como hash.
+
 ## 9. Migração (mesmo repositório, corte único)
 
 1. **Emenda MAJOR da constituição** (2.0.0): stack .NET, módulos novos, regras da §4.3. Sem
@@ -402,6 +441,11 @@ apagar usuário com conteúdo) já vem da anonimização, que nunca apaga a linh
    - TOTP: a chave base32 de hoje (SHA-1, 6 dígitos, 30 s) é a mesma que o autenticador do
      Identity usa e vai para `user_tokens`;
    - refresh tokens não migram: todo mundo faz login de novo;
+   - papel e situação: `READER` vira `USER`, e `INACTIVE` volta `ACTIVE`, inclusive quem foi
+     desativado à mão, porque a v2 não guarda o motivo;
+   - e-mail: toda conta chega como não confirmada, o que muda o vínculo com o Google (§6.1);
+   - e-mail ou nome que só difere em maiúsculas: a v2 aceita, a v3 não. O script lista os pares
+     antes do corte, sem descartar nenhum;
    - volume → capítulo: cada volume vira um capítulo `PAGES` com rótulo "Vol. N", com as
      páginas extraídas pelo Job, e o progresso do volume vira progresso do capítulo (página
      do PDF = página extraída);

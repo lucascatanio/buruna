@@ -1,5 +1,5 @@
 import {useState, useEffect} from "react";
-import {useSearchParams, useNavigate, Link} from "react-router-dom";
+import {useLocation, useNavigate, Link} from "react-router-dom";
 import {toast} from "sonner";
 import {getResetInfo, resetPassword} from "@/api/identityApi";
 import {Button} from "@/components/ui/button";
@@ -9,9 +9,10 @@ import {PasswordInput} from "@/components/PasswordInput";
 import {AuthLayout} from "@/components/AuthLayout";
 
 export function ResetPasswordPage() {
-    const [searchParams] = useSearchParams();
+    const {hash, search} = useLocation();
     const navigate = useNavigate();
-    const token = searchParams.get("token") ?? "";
+    // O link leva o token no fragmento, que não chega a log nenhum. A query string é do formato antigo.
+    const token = new URLSearchParams(hash.slice(1)).get("token") ?? new URLSearchParams(search).get("token") ?? "";
 
     const [newPassword, setNewPassword] = useState("");
     const [totpCode, setTotpCode] = useState("");

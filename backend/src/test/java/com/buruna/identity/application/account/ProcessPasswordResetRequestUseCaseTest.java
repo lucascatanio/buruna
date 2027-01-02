@@ -12,15 +12,19 @@ import com.buruna.shared.notification.EmailDeliveryException;
 import com.buruna.shared.notification.EmailService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -34,6 +38,23 @@ class ProcessPasswordResetRequestUseCaseTest {
     @Mock PasswordResetTokenRepository passwordResetTokenRepository;
     @Mock EmailService emailService;
     @Mock AppProperties appProperties;
+
+    @Test
+    void shouldPutTokenInUrlFragment_whenSendingResetLink() {
+        User user = User.register(Email.of("active@buruna.test"), Username.of("activeUser"),
+                "hash", "oi", Quota.of(new BigDecimal("2.00")));
+        user.changeStatus(UserStatus.ACTIVE);
+        when(userRepository.findByEmail("active@buruna.test")).thenReturn(Optional.of(user));
+        when(appProperties.frontendUrl()).thenReturn("https://buruna.test");
+
+        new ProcessPasswordResetRequestUseCase(
+                userRepository, passwordResetTokenRepository, emailService, appProperties)
+                .handle("active@buruna.test");
+
+        ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendPasswordResetEmail(eq("active@buruna.test"), eq("activeUser"), link.capture());
+        assertThat(link.getValue()).matches("https://buruna\\.test/reset-password#token=[A-Za-z0-9_-]{43}");
+    }
 
     @Test
     void shouldPropagateEmailDeliveryException_whenEmailServiceFailsToSend() {

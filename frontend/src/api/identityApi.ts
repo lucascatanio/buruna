@@ -25,7 +25,7 @@ export function forgotPassword(email: string): Promise<void> {
 }
 
 export function getResetInfo(token: string): Promise<ResetInfoResponse> {
-    return api.get<ResetInfoResponse>("/auth/password/reset-info", {params: {token}}).then((r) => r.data);
+    return api.post<ResetInfoResponse>("/auth/password/reset-info", {token}).then((r) => r.data);
 }
 
 export function resetPassword(request: ResetPasswordRequest): Promise<void> {
